@@ -4,6 +4,9 @@
 #include <QMap>
 #include <QObject>
 #include <QPushButton>
+#include <QComboBox>
+#include <QTimer>
+#include <QElapsedTimer>
 #include <vector>
 
 #include "audio.h"
@@ -34,6 +37,8 @@ private slots:
     void togglePlay();
     void toggleFullScreen();
     void toggleRecording();
+    void saveRecording();
+    void exportRecording();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -86,4 +91,12 @@ private:
     std::vector<Fingering> m_fingerings;
     bool m_recording = false;
     std::vector<int> m_recordedNotes;
+    struct RecordedEvent { int midi; int timeMs; };
+    QVector<RecordedEvent> m_recordedEvents;
+    QElapsedTimer m_recordTimer;
+    QVector<QString> m_recordings;
+    QComboBox *m_recordingsCombo = nullptr;
+    Fluent::PushButton *m_exportRecordingButton = nullptr;
+    QTimer *m_recordPulseTimer = nullptr;
+    bool m_recordPulseState = false;
 };

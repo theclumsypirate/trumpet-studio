@@ -17,6 +17,10 @@
 #include <QStandardPaths>
 #include <QComboBox>
 #include <QFrame>
+#include <QFile>
+#include <QDateTime>
+#include <QDir>
+#include <QDataStream>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -195,6 +199,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
         if (match >= 0) {
             applyValves(m_fingerings[size_t(match)]);
             if (m_piano) m_piano->setActiveRow(match);
+        }
+        if (m_recording) {
+            RecordedEvent ev; ev.midi = midi; ev.timeMs = int(m_recordTimer.elapsed());
+            m_recordedEvents.push_back(ev);
         }
         m_audio.hold(midi);
     });
@@ -825,4 +833,92 @@ void MainWindow::keyReleaseEvent(QKeyEvent *event)
         return;
     }
     QMainWindow::keyReleaseEvent(event);
+}
+
+
+void MainWindow::saveRecording()
+{
+    if (m_recordedEvents.isEmpty()) return;
+    QDir dir(QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+    if (!dir.exists()) dir.mkpath(QStringLiteral("."));
+    const QString path = dir.filePath(QStringLiteral("recording_%1.mid").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_hhmmss"))));
+    // Build a minimal type-0 MIDI file.
+    // Collect note on/off events sorted by time.
+    struct Ev { int time; int status; int note; int vel; };
+    QVector<Ev> events;
+    // tempo: 120 bpm => 500000 us/qn; division 480
+    const int ticksPerMs = 480 * 1000 / 60000; // ms->ticks at 120bpm (approx)
+    // Better: 480 ticks per quarter, 120 bpm => 1 tick = 60000/(120*480) ms = 1.0417 ms
+    for (const RecordedEvent &e : m_recordedEvents) {
+        int t = e.timeMs * 480 / 500; // approx
+        events.push_back({t, 0x90, e.midi, 100});
+        events.push_back({t + 480 / 2, 0x80, e.midi, 0}); // note off after 240ms-ish
+    }
+    std::sort(events.begin(), events.end(), [](const Ev&a,const Ev&b){ return a.time < b.time; });
+
+    // Write file
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return;
+    QDataStream out(&f);
+    out.setByteOrder(QDataStream::BigEndian);
+    // Header chunk
+    out.writeRawData("MThd", 4);
+    quint32 hdrLen = 6; out << hdrLen;
+    quint16 format = 0; out << format;
+    quint16 ntracks = 1; out << ntracks;
+    quint16 division = 480; out << division;
+
+    // Build track data in a buffer
+    QByteArray track;
+    QDataStream ts(&track, QIODevice::WriteOnly);
+    ts.setByteOrder(QDataStream::BigEndian);
+    // Tempo meta event at time 0
+    // delta 0, FF 51 03, tempo 500000
+    ts << (quint8)0x00;
+    ts.writeRawData("ÿQ", 3);
+    ts << (quint8)0x07; ts << (quint8)0xA1; ts << (quint8)0x20;
+
+    int prevTime = 0;
+    for (const Ev &e : events) {
+        int delta = e.time - prevTime;
+        if (delta < 0) delta = 0;
+        // variable length encode delta
+        auto writeVL = [&](int v) {
+            if (v > 0x1FFFFF) { ts << (quint8)((v >> 21) | 0x80); }
+            if (v > 0x3FFF) { ts << (quint8)(((v >> 14) & 0x7F) | 0x80); }
+            if (v > 0x7F) { ts << (quint8)(((v >> 7) & 0x7F) | 0x80); }
+            ts << (quint8)(v & 0x7F);
+        };
+        writeVL(delta);
+        ts << (quint8)e.status;
+        ts << (quint8)e.note;
+        ts << (quint8)e.vel;
+        prevTime = e.time;
+    }
+    // End of track
+    ts << (quint8)0x00;
+    ts.writeRawData("ÿ/ ", 3);
+
+    out.writeRawData("MTrk", 4);
+    quint32 trkLen = track.size(); out << trkLen;
+    out.writeRawData(track.constData(), track.size());
+    f.close();
+
+    m_recordings.append(path);
+    if (m_recordingsCombo) {
+        m_recordingsCombo->addItem(QFileInfo(path).fileName(), path);
+        m_recordingsCombo->setCurrentIndex(m_recordingsCombo->count() - 1);
+    }
+}
+
+void MainWindow::exportRecording()
+{
+    if (!m_recordingsCombo || m_recordingsCombo->count() == 0) return;
+    const QString path = m_recordingsCombo->currentData().toString();
+    if (path.isEmpty() || !QFile::exists(path)) return;
+    if (!m_midi.load(path)) return;
+    m_sheetSong = SheetSong::fromMidiFile(path);
+    m_view->setSheetSong(m_sheetSong);
+    m_view->setSheetTime(0.0);
+    exportVideo();
 }
