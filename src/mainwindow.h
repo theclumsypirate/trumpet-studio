@@ -37,6 +37,7 @@ private slots:
     void togglePlay();
     void toggleFullScreen();
     void toggleRecording();
+    void toggleViewerFullscreen();
     void saveRecording();
 
 protected:

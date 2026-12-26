@@ -29,6 +29,14 @@ A simple 3D trumpet app that lets you play, visualize fingerings, and follow she
 | Project | License |
 | :--- | :--- |
 | [Best Soundfont Trumpet Collection](https://musical-artifacts.com) (`trumpet_collection.sf2`) — Compiled by Mike77154; made by shupacabras, adrian rios, and others | [CC BY 3.0](https://creativecommons.org) |
+| Qt6 (LGPL) | [LGPL](https://www.gnu.org/licenses/lgpl.html) |
+| PortAudio (BSD) | [BSD](https://opensource.org/licenses/BSD) |
+| Fluent UI (MIT) | [MIT](https://opensource.org/licenses/MIT) |
+| Custom code in this repo | GPL-3.0 (see [License](LICENSE)) |
+
+### Export options
+
+The export dialog offers multiple resolutions: 960x540, 1280x720, 1920x1080 (default), and 854x480.
 
 ### License
 
