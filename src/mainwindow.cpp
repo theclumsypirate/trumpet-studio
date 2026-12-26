@@ -436,8 +436,14 @@ void MainWindow::openMidi()
 void MainWindow::toggleRecording()
 {
     m_recording = !m_recording;
-    if (m_recording) m_audio.setMuted(true);
-    else m_audio.setMuted(false);
+    // Do not mute audio - user should hear trumpet while recording
+    if (m_recording) {
+        m_recordedNotes.clear();
+        m_recordedEvents.clear();
+        m_recordTimer.start();
+    } else {
+        saveRecording();
+    }
 }
 
 void MainWindow::togglePlay()
