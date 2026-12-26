@@ -11,8 +11,9 @@
 
 | System | Note Mapping | | | | | | | | | | | |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **International Notation** | C | C# / Db | D | D# / Eb | E | F | F# / Gb | G | G# / Ab | A | A# / Bb | B |
-| **Solfège** | Do | Do# / Reb | Re | Re# / Mib | Mi | Fa | Fa# / Solb | Sol | Sol# / Lab | La | La# / Sib | Si |
+| **International Notation** | C | C# | D | D# | E | F | F# | G | G# | A | A# | B |
+| **Solfège** | Do | Do# | Re | Re# | Mi | Fa | Fa# | Sol | Sol# | La | La# | Si |
+
 
 ### Credits
 
@@ -22,4 +23,4 @@
 
 ### License
 
-[License](LICENSE)
+[LICENSE](LICENSE)
