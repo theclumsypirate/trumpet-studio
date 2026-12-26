@@ -1,0 +1,79 @@
+name: Build AppImage
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools \
+            libqt6opengl6-dev libqt6openglwidgets6 \
+            libportaudio2 portaudio19-dev \
+            libfluidsynth3 libfluidsynth-dev \
+            wget file
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -G Ninja \
+          -DASSET_DIR=assets \
+          -DSF2_PATH=trumpet_collection.sf2
+
+      - name: Build (GUI only)
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Prepare AppDir
+        run: |
+          set -e
+          APPDIR=TrumpetStudio.AppDir
+          mkdir -p $APPDIR/usr/bin $APPDIR/usr/share/applications $APPDIR/usr/share/icons/hicolor/256x256/apps $APPDIR/usr/share/trumpet-studio
+          cp build/trumpet-studio $APPDIR/usr/bin/trumpet-studio
+          cp trumpet_collection.sf2 $APPDIR/usr/share/trumpet-studio/
+          mkdir -p $APPDIR/usr/share/trumpet-studio/assets
+          rsync -a --exclude='*.blend' --exclude='*.bak' --exclude='*.glb.bak' assets/ $APPDIR/usr/share/trumpet-studio/assets/
+          cp assets/trumpet_studio_icon.jpg $APPDIR/usr/share/icons/hicolor/256x256/apps/trumpet-studio.png 2>/dev/null || true
+          cp assets/trumpet_studio_icon.jpg $APPDIR/trumpet-studio.png
+          cat > $APPDIR/usr/share/applications/trumpet-studio.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=Trumpet Studio
+          Exec=trumpet-studio
+          Icon=trumpet-studio
+          Categories=Audio;Music;
+          DESKTOP
+          cp $APPDIR/usr/share/applications/trumpet-studio.desktop $APPDIR/
+          # AppRun
+          cat > $APPDIR/AppRun <<'APPRUN'
+          #!/bin/bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          export SF2_PATH="$HERE/usr/share/trumpet-studio/trumpet_collection.sf2"
+          export ASSET_DIR="$HERE/usr/share/trumpet-studio/assets"
+          cd "$HERE/usr/share/trumpet-studio"
+          exec "$HERE/usr/bin/trumpet-studio" "$@"
+          APPRUN
+          chmod +x $APPDIR/AppRun
+
+      - name: Download appimagetool
+        run: |
+          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+
+      - name: Build AppImage
+        run: |
+          ARCH=x86_64 ./appimagetool TrumpetStudio.AppDir TrumpetStudio-x86_64.AppImage
+
+      - name: Compress
+        run: gzip -9 TrumpetStudio-x86_64.AppImage
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrumpetStudio-AppImage
+          path: TrumpetStudio-x86_64.AppImage.gz
