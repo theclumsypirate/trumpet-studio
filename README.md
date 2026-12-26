@@ -9,9 +9,6 @@ A simple 3D trumpet app that lets you play, visualize fingerings, and follow she
 | :---: |
 | <img src="assets/trumpet_studio_prewiew.png" width="70%" style="border-radius: 8px;" alt="GUI Interface Preview"> |
 
-| GUI Interface |
-| :---: |
-| <img src="assets/trumpet_studio_prewiew.png" width="70%" style="border-radius: 8px;" alt="GUI Interface Preview"> |
 
 ### Features
 
