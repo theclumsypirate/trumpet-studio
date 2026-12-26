@@ -12,12 +12,15 @@ A simple 3D trumpet app that lets you play, visualize fingerings, and follow she
 
 ### Features
 
-- **Dual Note Notation:** Supports both International and Solfège systems across all 12 chromatic notes:
+- **MIDI File Support:** Import and play standard `.mid` / `.midi` files with real-time 3D valve animations and sheet music tracking.
+- **Dual Note Notation:** Supports both International and Solfege systems across all 12 chromatic notes:
 
 | System | Note Mapping | | | | | | | | | | | |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **International Notation** | C | C# | D | D# | E | F | F# | G | G# | A | A# | B |
 | **Solfège** | Do | Do# | Re | Re# | Mi | Fa | Fa# | Sol | Sol# | La | La# | Si |
+
+- Supports Midi file 
 
 
 
