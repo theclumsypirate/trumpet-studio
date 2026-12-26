@@ -174,10 +174,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     m_recordButton->setToolTip(QStringLiteral("Toggle recording of piano key presses"));
     connect(m_recordButton, &QAbstractButton::clicked, this, &MainWindow::toggleRecording);
     viewerStatusLayout->addWidget(m_recordButton);
-    auto *fullscreenButton = new Fluent::PushButton(QStringLiteral("Fullscreen"), Fluent::PushButton::Subtle, viewerStatus);
-    fullscreenButton->setToolTip(QStringLiteral("Toggle fullscreen of the trumpet view"));
-    connect(fullscreenButton, &QAbstractButton::clicked, this, &MainWindow::toggleViewerFullscreen);
-    viewerStatusLayout->addWidget(fullscreenButton);
     viewerLayout->addWidget(viewerStatus);
     contentLayout->addWidget(viewer, 1);
 
@@ -450,10 +446,6 @@ void MainWindow::toggleRecording()
     }
 }
 
-void MainWindow::toggleViewerFullscreen()
-{
-    toggleFullScreen();
-}
 
 void MainWindow::togglePlay()
 {
