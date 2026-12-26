@@ -1,0 +1,89 @@
+#pragma once
+
+#include <QMainWindow>
+#include <QMap>
+#include <QObject>
+#include <QPushButton>
+#include <vector>
+
+#include "audio.h"
+#include "fingering.h"
+#include "glview.h"
+#include "midiplayer.h"
+#include "fluent/fluent.h"
+
+class QEvent;
+class QLabel;
+class PianoKeyboard;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+private slots:
+    void selectNote(int row);
+    void openMidi();
+    void onMidiNote(int midiNote);
+    void openSettings();
+    void arrangeSheetMusic();
+    void exportVideo();
+    void midiFinished();
+    void updateTime(double seconds);
+    void seekMidi(double seconds);
+    void togglePlay();
+    void toggleFullScreen();
+    void toggleRecording();
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    void applyValves(const Fingering &fingering);
+    void refreshChart();
+    void applyNotation(bool international);
+    void loadBackdrop();
+    void applyInstrumentSettings();
+    bool useDesktopDialog() const;
+    QString dialogCommand() const;
+    QString desktopDialog(bool save, const QString &title, const QString &start,
+                          const QString &patterns, bool *handled);
+    QString openFileDialog(const QString &title, const QString &start,
+                           const QString &filter, const QString &patterns);
+    QString saveFileDialog(const QString &title, const QString &start,
+                           const QString &filter, const QString &patterns);
+
+    PianoKeyboard *m_piano = nullptr;
+    GlView *m_view = nullptr;
+    Fluent::PushButton *m_midiButton = nullptr;
+    QPushButton *m_playButton = nullptr;
+    Fluent::Playhead *m_playhead = nullptr;
+    QLabel *m_time = nullptr;
+    Fluent::PushButton *m_recordButton = nullptr;
+    QWidget *m_transport = nullptr;
+    float m_brightness = 1.0f;
+    bool m_international = true;
+    bool m_multiInstrument = false;
+    bool m_sheetMusic = false;
+    float m_sheetOffsetX = 0.0f;
+    float m_sheetOffsetY = 0.0f;
+    float m_sheetZoom = 1.0f;
+    float m_modelOffsetX = 0.0f;
+    float m_modelOffsetY = 0.0f;
+    bool m_showNoteNames = true;
+    QString m_sheetTheme = QStringLiteral("royal-purple");
+    int m_sheetOverlay = 0;
+    int m_sheetNameStyle = 0;
+    int m_buttonMaterial = 1;
+    SheetSong m_sheetSong;
+    QString m_generalSoundFont;
+    int m_visualTrack = -1;
+    QMap<int, int> m_trackInstruments;
+    TrumpetAudio m_audio;
+    MidiPlayer m_midi;
+    std::vector<Fingering> m_fingerings;
+    bool m_recording = false;
+    std::vector<int> m_recordedNotes;
+};

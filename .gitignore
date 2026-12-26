@@ -1,0 +1,24 @@
+# Build directory (compiled binaries)
+/trumpet-studio/
+
+# Tests directory
+/tests/
+
+# Scratch / temp files
+.scratch/
+
+# Editor swap files
+.*.swp
+.*.swo
+
+# Compiled objects and libraries
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Agent instructions (local only)
+AGENTS.md

@@ -1,0 +1,828 @@
+#include "mainwindow.h"
+#include "pianokeyboard.h"
+#include "settingsdialog.h"
+#include "sheetmusiceditor.h"
+#include "videoexport.h"
+
+#include <QAbstractButton>
+#include <QApplication>
+// Forward declaration
+#include <QColor>
+#include <QDialog>
+#include <QDir>
+#include <QEventLoop>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QComboBox>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
+#include <QMessageBox>
+#include <QProgressDialog>
+#include <QPushButton>
+#include <QSettings>
+#include <QListWidgetItem>
+#include <QLineEdit>
+#include <QKeyEvent>
+#include <QTextEdit>
+#include <QAbstractSpinBox>
+#include <QMouseEvent>
+#include <QSignalBlocker>
+#include <QThread>
+#include <QVBoxLayout>
+#include <QWidget>
+
+#include <algorithm>
+
+#ifndef ASSET_DIR
+#define ASSET_DIR "."
+#endif
+#ifndef SF2_PATH
+#define SF2_PATH ""
+#endif
+
+namespace {
+
+bool plasmaSession()
+{
+    const QByteArray desktop = qgetenv("XDG_CURRENT_DESKTOP").toUpper();
+    return desktop.contains("KDE") || !qgetenv("KDE_FULL_SESSION").isEmpty()
+           || qgetenv("XDG_SESSION_DESKTOP").toUpper().startsWith("KDE");
+}
+
+QString kdialogTool()
+{
+    return QStandardPaths::findExecutable(QStringLiteral("kdialog"));
+}
+
+QString shellQuote(const QString &text)
+{
+    QString quoted = text;
+    quoted.replace(QLatin1Char('\''), QLatin1String("'\\''"));
+    return QLatin1Char('\'') + quoted + QLatin1Char('\'');
+}
+
+QString panelStyle()
+{
+    const Fluent::Palette &p = Fluent::pal();
+    return QStringLiteral("QFrame{background:%1;border:1px solid %2;border-radius:8px;}")
+        .arg(p.card.name(), p.stroke.name());
+}
+
+QString timeText(double seconds)
+{
+    const int whole = qMax(0, int(seconds));
+    return QStringLiteral("%1:%2").arg(whole / 60)
+        .arg(whole % 60, 2, 10, QLatin1Char('0'));
+}
+
+const char *kNoteNames[12][2] = {
+    {"Do", "C"},   {"Do#", "C#"}, {"Re", "D"},   {"Mib", "Eb"},
+    {"Mi", "E"},   {"Fa", "F"},   {"Fa#", "F#"}, {"Sol", "G"},
+    {"Sol#", "G#"}, {"La", "A"},   {"Sib", "Bb"}, {"Si", "B"},
+};
+
+} // namespace
+
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
+{
+    setWindowTitle(QStringLiteral("Trumpet Studio"));
+    resize(1040, 680);
+    qApp->installEventFilter(this);
+    m_fingerings = defaultFingerings();
+
+    auto *root = new QWidget(this);
+    root->setStyleSheet(QStringLiteral("QWidget{background:%1;}")
+                            .arg(Fluent::pal().window.name()));
+    setCentralWidget(root);
+    auto *layout = new QVBoxLayout(root);
+    layout->setContentsMargins(16, 14, 16, 16);
+    layout->setSpacing(10);
+
+    auto *top = new QWidget(root);
+    auto *topLayout = new QHBoxLayout(top);
+    topLayout->setContentsMargins(0, 0, 0, 0);
+    topLayout->addStretch();
+    m_midiButton = new Fluent::PushButton(QStringLiteral("MIDI"),
+                                          Fluent::PushButton::Subtle, top);
+    m_midiButton->setCompact(true);
+    m_midiButton->setFocusPolicy(Qt::NoFocus);
+    connect(m_midiButton, &QAbstractButton::clicked, this, &MainWindow::openMidi);
+    auto *settings = new Fluent::PushButton(QStringLiteral("Settings"),
+                                            Fluent::PushButton::Subtle, top);
+    settings->setCompact(true);
+    settings->setFocusPolicy(Qt::NoFocus);
+    connect(settings, &QAbstractButton::clicked, this, &MainWindow::openSettings);
+    auto *exportButton = new Fluent::PushButton(QStringLiteral("Export video"),
+                                                Fluent::PushButton::Subtle, top);
+    exportButton->setCompact(true);
+    exportButton->setFocusPolicy(Qt::NoFocus);
+    exportButton->setToolTip(QStringLiteral("Render the loaded MIDI to a video (Ctrl+E)"));
+    connect(exportButton, &QAbstractButton::clicked, this, &MainWindow::exportVideo);
+    topLayout->addWidget(m_midiButton);
+    topLayout->addWidget(settings);
+    topLayout->addWidget(exportButton);
+    layout->addWidget(top);
+
+    auto *content = new QWidget(root);
+    auto *contentLayout = new QHBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(10);
+    layout->addWidget(content, 1);
+
+    auto *viewer = new QFrame(content);
+    viewer->setStyleSheet(panelStyle());
+    auto *viewerLayout = new QVBoxLayout(viewer);
+    viewerLayout->setContentsMargins(10, 10, 10, 10);
+    m_view = new GlView(viewer);
+    m_view->setMinimumHeight(300);
+    connect(m_view, &GlView::arrangeSheetRequested, this, &MainWindow::arrangeSheetMusic);
+    viewerLayout->addWidget(m_view, 1);
+
+    m_transport = new QWidget(viewer);
+    auto *transportLayout = new QHBoxLayout(m_transport);
+    transportLayout->setContentsMargins(4, 8, 4, 0);
+    transportLayout->setSpacing(10);
+    m_playButton = new QPushButton(QStringLiteral("▶"), m_transport);
+    m_playButton->setFixedSize(32, 32);
+    m_playButton->setFocusPolicy(Qt::NoFocus);
+    m_playButton->setToolTip(QStringLiteral("Play / Pause (Space)"));
+    connect(m_playButton, &QPushButton::clicked, this, &MainWindow::togglePlay);
+    m_playhead = new Fluent::Playhead(m_transport);
+    connect(m_playhead, &Fluent::Playhead::seeking, this, &MainWindow::seekMidi);
+    connect(m_playhead, &Fluent::Playhead::seekReleased, this, &MainWindow::seekMidi);
+    m_time = new QLabel(QStringLiteral("0:00 / 0:00"), m_transport);
+    m_time->setObjectName("sub");
+    transportLayout->addWidget(m_playButton, 0, Qt::AlignVCenter);
+    transportLayout->addWidget(m_playhead, 1);
+    transportLayout->addWidget(m_time, 0, Qt::AlignVCenter);
+    viewerLayout->addWidget(m_transport);
+    m_transport->hide();
+    // Record button at the bottom right of the main viewer.
+    auto *viewerStatus = new QWidget(viewer);
+    auto *viewerStatusLayout = new QHBoxLayout(viewerStatus);
+    viewerStatusLayout->setContentsMargins(4, 4, 4, 4);
+    viewerStatusLayout->addStretch();
+    m_recordButton = new Fluent::PushButton(QStringLiteral("Record"), Fluent::PushButton::Subtle, viewerStatus);
+    m_recordButton->setToolTip(QStringLiteral("Toggle recording of piano key presses"));
+    connect(m_recordButton, &QAbstractButton::clicked, this, &MainWindow::toggleRecording);
+    viewerStatusLayout->addWidget(m_recordButton);
+    viewerLayout->addWidget(viewerStatus);
+    contentLayout->addWidget(viewer, 1);
+
+    auto *pianoPanel = new QFrame(root);
+    pianoPanel->setStyleSheet(panelStyle());
+    auto *pianoLayout = new QVBoxLayout(pianoPanel);
+    pianoLayout->setContentsMargins(10, 8, 10, 8);
+    m_piano = new PianoKeyboard(pianoPanel);
+    m_piano->setMinimumHeight(130);
+    m_piano->setMaximumHeight(170);
+    pianoLayout->addWidget(m_piano);
+    layout->addWidget(pianoPanel, 0);
+    connect(m_piano, &PianoKeyboard::keyPressed, this, &MainWindow::selectNote);
+    connect(m_piano, &PianoKeyboard::notePressed, this, [this](int midi) {
+        // Lower-octave keys (without a dedicated fingering) still sound.
+        // Apply valves from the closest matching fingering by pitch class.
+        int match = -1;
+        for (size_t i = 0; i < m_fingerings.size(); ++i) {
+            if (m_fingerings[i].midi == midi) { match = int(i); break; }
+            if (match < 0 && (m_fingerings[i].midi % 12 + 12) % 12 == (midi % 12 + 12) % 12)
+                match = int(i);
+        }
+        if (match >= 0) {
+            applyValves(m_fingerings[size_t(match)]);
+            if (m_piano) m_piano->setActiveRow(match);
+        }
+        m_audio.hold(midi);
+    });
+    connect(m_piano, &PianoKeyboard::keyReleased, this, [this]() { m_audio.stop(); });
+    applyNotation(m_international);
+    refreshChart();
+
+    connect(&m_midi, &MidiPlayer::notePlayed, this, &MainWindow::onMidiNote);
+    connect(&m_midi, &MidiPlayer::positionChanged, this, &MainWindow::updateTime);
+    connect(&m_midi, &MidiPlayer::finished, this, &MainWindow::midiFinished);
+
+    m_audio.initialize(QStringLiteral(SF2_PATH));
+    m_view->load(QStringLiteral(ASSET_DIR) + QStringLiteral("/trumpet.glb"));
+    // Default sheet before a MIDI is loaded: one simple Do-Re-Mi bar.
+    m_sheetSong = SheetSong::defaultScale();
+    m_view->setSheetSong(m_sheetSong);
+    m_view->setNoteNotation(m_international);
+    loadBackdrop();
+    {
+        QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
+        m_multiInstrument = settings.value(QStringLiteral("midi/multiInstrument"), false).toBool();
+        m_generalSoundFont = settings.value(QStringLiteral("midi/soundfont")).toString();
+        m_visualTrack = settings.value(QStringLiteral("midi/visualTrack"), -1).toInt();
+        const QStringList savedInstruments =
+            settings.value(QStringLiteral("midi/trackInstruments")).toStringList();
+        for (const QString &entry : savedInstruments) {
+            const QStringList parts = entry.split(QLatin1Char(':'));
+            if (parts.size() == 2) m_trackInstruments.insert(parts[0].toInt(), parts[1].toInt());
+        }
+        applyInstrumentSettings();
+    }
+    if (m_piano) m_piano->setActiveRow(0);
+}
+
+void MainWindow::applyNotation(bool international)
+{
+    m_international = international;
+    for (Fingering &f : m_fingerings) {
+        const int pitchClass = ((f.midi % 12) + 12) % 12;
+        const int octave = f.midi / 12 - 1;
+        if (international)
+            f.name = QString::fromLatin1(kNoteNames[pitchClass][1]) + QString::number(octave);
+        else
+            f.name = QString::fromLatin1(kNoteNames[pitchClass][0]);
+    }
+    m_view->setNoteNotation(international);
+}
+
+void MainWindow::refreshChart()
+{
+    std::sort(m_fingerings.begin(), m_fingerings.end(),
+              [](const Fingering &a, const Fingering &b) { return a.midi < b.midi; });
+    if (m_piano) m_piano->setFingerings(m_fingerings);
+}
+
+void MainWindow::applyValves(const Fingering &fingering)
+{
+    const int valves[3] = {fingering.valves[0], fingering.valves[1], fingering.valves[2]};
+    m_view->setValves(valves);
+}
+
+void MainWindow::selectNote(int row)
+{
+    if (row < 0 || row >= int(m_fingerings.size())) return;
+    if (m_recording) m_recordedNotes.push_back(m_fingerings[size_t(row)].midi);
+    applyValves(m_fingerings[size_t(row)]);
+    if (m_piano) m_piano->setActiveRow(row);
+}
+
+void MainWindow::onMidiNote(int midiNote)
+{
+    const int pitchClass = midiNote % 12;
+    int match = -1;
+    for (size_t i = 0; i < m_fingerings.size(); ++i) {
+        if (m_fingerings[i].midi == midiNote) {
+            match = int(i);
+            break;
+        }
+        if (match < 0 && m_fingerings[i].midi % 12 == pitchClass) match = int(i);
+    }
+    if (match < 0) return;
+    applyValves(m_fingerings[size_t(match)]);
+    if (m_piano) m_piano->setActiveRow(match);
+}
+
+bool MainWindow::useDesktopDialog() const
+{
+    QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
+    QString selected = settings.value(QStringLiteral("dialogs/tool"), QStringLiteral("auto")).toString();
+    // Self-heal a stale "kdialog" selection on machines without kdialog, so
+    // picking a MIDI file always opens a dialog instead of doing nothing.
+    if ((selected == QStringLiteral("kdialog") || selected == QStringLiteral("auto"))
+        && kdialogTool().isEmpty()) {
+        selected = QStringLiteral("builtin");
+        settings.setValue(QStringLiteral("dialogs/tool"), selected);
+    }
+    if (selected == QStringLiteral("builtin")) return false;
+    if (selected == QStringLiteral("custom")) return !dialogCommand().isEmpty();
+    return selected == QStringLiteral("kdialog") || plasmaSession();
+}
+
+QString MainWindow::dialogCommand() const
+{
+    return QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+        .value(QStringLiteral("dialogs/custom")).toString().trimmed();
+}
+
+QString MainWindow::desktopDialog(bool save, const QString &title, const QString &start,
+                                  const QString &patterns, bool *handled)
+{
+    *handled = false;
+    const QString folder = start.isEmpty() ? QDir::homePath() : start;
+    const QString selected = QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+                                 .value(QStringLiteral("dialogs/tool"), QStringLiteral("auto")).toString();
+    QString program;
+    QStringList args;
+    if (selected == QStringLiteral("custom")) {
+        QString command = dialogCommand();
+        if (command.isEmpty()) return QString();
+        command.replace(QStringLiteral("{title}"), shellQuote(title));
+        command.replace(QStringLiteral("{mode}"), save ? QStringLiteral("save") : QStringLiteral("open"));
+        command.replace(QStringLiteral("{dir}"), shellQuote(QFileInfo(folder).absolutePath()));
+        command.replace(QStringLiteral("{name}"), shellQuote(QFileInfo(folder).fileName()));
+        command.replace(QStringLiteral("{file}"), shellQuote(folder));
+        command.replace(QStringLiteral("{filter}"), shellQuote(patterns));
+        program = QStringLiteral("/bin/sh");
+        args << QStringLiteral("-c") << command;
+    } else {
+        program = kdialogTool();
+        if (program.isEmpty()) {
+            // kdialog selected but not installed: fall back to the built-in
+            // dialog rather than opening nothing at all.
+            *handled = false;
+            return QString();
+        }
+        args << QStringLiteral("--title") << title
+             << (save ? QStringLiteral("--getsavefilename") : QStringLiteral("--getopenfilename"))
+             << folder << patterns;
+    }
+    QProcess p;
+    QEventLoop loop;
+    QObject::connect(&p, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                     &loop, &QEventLoop::quit);
+    p.start(program, args);
+    if (!p.waitForStarted(3000)) return QString();
+    *handled = true;
+    loop.exec();
+    if (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 127) {
+        *handled = false;
+        return QString();
+    }
+    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) return QString();
+    const QStringList lines = QString::fromLocal8Bit(p.readAllStandardOutput())
+                                  .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const QString picked = line.trimmed();
+        if (picked.isEmpty()) continue;
+        if (save || QFileInfo::exists(picked)) return picked;
+    }
+    return QString();
+}
+
+QString MainWindow::openFileDialog(const QString &title, const QString &start,
+                                   const QString &filter, const QString &patterns)
+{
+    if (useDesktopDialog()) {
+        bool handled = false;
+        const QString picked = desktopDialog(false, title, start, patterns, &handled);
+        if (handled) return picked;
+    }
+    return QFileDialog::getOpenFileName(this, title, start, filter, nullptr,
+                                        QFileDialog::DontUseNativeDialog);
+}
+
+QString MainWindow::saveFileDialog(const QString &title, const QString &start,
+                                   const QString &filter, const QString &patterns)
+{
+    if (useDesktopDialog()) {
+        bool handled = false;
+        const QString picked = desktopDialog(true, title, start, patterns, &handled);
+        if (handled) return picked;
+    }
+    return QFileDialog::getSaveFileName(this, title, start, filter, nullptr,
+                                        QFileDialog::DontUseNativeDialog);
+}
+
+void MainWindow::openMidi()
+{
+    if (m_midi.isPlaying()) {
+        m_midi.stop();
+        return;
+    }
+    const QString lastDir = QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+                                .value(QStringLiteral("paths/midi")).toString();
+    const QString file = openFileDialog(
+        QStringLiteral("Open MIDI"),
+        lastDir.isEmpty() ? QStringLiteral(ASSET_DIR) : lastDir,
+        QStringLiteral("MIDI files (*.mid *.midi)"),
+        QStringLiteral("*.mid *.midi|MIDI files"));
+    if (file.isEmpty()) return;
+    QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+        .setValue(QStringLiteral("paths/midi"), QFileInfo(file).absolutePath());
+    if (!m_midi.load(file)) return;
+    m_sheetSong = SheetSong::fromMidiFile(file);
+    m_view->setSheetSong(m_sheetSong);
+    m_view->setSheetTime(0.0);
+
+    // Default the trumpet track to the one carrying the melody (most notes),
+    // so a multi-track file immediately sounds right without extra setup.
+    const QVector<MidiPlayer::TrackInfo> tracks = m_midi.tracks();
+    int best = -1;
+    int bestCount = 0;
+    for (const MidiPlayer::TrackInfo &track : tracks) {
+        if (track.noteCount > bestCount) { bestCount = track.noteCount; best = track.index; }
+    }
+    if (best >= 0) {
+        m_visualTrack = best;
+        m_midi.setVisualTrack(best);
+        QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+            .setValue(QStringLiteral("midi/visualTrack"), best);
+    }
+
+    m_playhead->setDuration(m_midi.duration());
+    m_playhead->setPosition(0.0);
+    m_time->setText(QStringLiteral("0:00 / %1").arg(timeText(m_midi.duration())));
+    m_transport->show();
+    m_midiButton->setText(QStringLiteral("Stop"));
+    m_midi.start();
+}
+
+void MainWindow::toggleRecording()
+{
+    m_recording = !m_recording;
+    if (m_recording) m_audio.setMuted(true);
+    else m_audio.setMuted(false);
+}
+
+void MainWindow::togglePlay()
+{
+    if (m_midi.isPlaying()) {
+        m_midi.stop();
+        m_playButton->setText(QStringLiteral("▶"));
+    } else {
+        if (!m_midi.path().isEmpty()) {
+            m_midi.start();
+            m_playButton->setText(QStringLiteral("❚❚"));
+        }
+    }
+}
+
+void MainWindow::midiFinished()
+{
+    m_midiButton->setText(QStringLiteral("MIDI"));
+    m_playButton->setText(QStringLiteral("▶"));
+    m_playhead->setPosition(m_midi.duration());
+}
+
+void MainWindow::updateTime(double seconds)
+{
+    m_view->setSheetTime(seconds);
+    m_playhead->setPosition(seconds);
+    m_time->setText(QStringLiteral("%1 / %2")
+                        .arg(timeText(seconds), timeText(m_midi.duration())));
+}
+
+void MainWindow::seekMidi(double seconds)
+{
+    m_midi.seek(seconds);
+}
+
+void MainWindow::arrangeSheetMusic()
+{
+    SheetMusicEditor editor(m_sheetSong, m_sheetOffsetX, m_sheetOffsetY,
+                            m_sheetZoom, m_sheetTheme, m_international,
+                            SheetOverlay(m_sheetOverlay), this,
+                            m_view->backdropImage(), m_view->backdropZoom(),
+                            m_view->backdropCenter(), m_sheetNameStyle,
+                            m_modelOffsetX, m_modelOffsetY, m_showNoteNames);
+    if (editor.exec() != QDialog::Accepted) return;
+    m_sheetOffsetX = editor.offsetX();
+    m_sheetOffsetY = editor.offsetY();
+    m_sheetZoom = editor.zoom();
+    m_sheetTheme = editor.theme();
+    m_modelOffsetX = editor.modelOffsetX();
+    m_modelOffsetY = editor.modelOffsetY();
+    m_showNoteNames = editor.showNoteNames();
+    QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
+    settings.setValue(QStringLiteral("stage/sheetOffsetX"), m_sheetOffsetX);
+    settings.setValue(QStringLiteral("stage/sheetOffsetY"), m_sheetOffsetY);
+    settings.setValue(QStringLiteral("stage/sheetZoom"), m_sheetZoom);
+    settings.setValue(QStringLiteral("stage/sheetTheme"), m_sheetTheme);
+    settings.setValue(QStringLiteral("stage/modelOffsetX"), m_modelOffsetX);
+    settings.setValue(QStringLiteral("stage/modelOffsetY"), m_modelOffsetY);
+    settings.setValue(QStringLiteral("stage/showNoteNames"), m_showNoteNames);
+    m_view->setSheetTheme(m_sheetTheme);
+    m_view->setSheetOffset(m_sheetOffsetX, m_sheetOffsetY);
+    m_view->setSheetZoom(m_sheetZoom);
+    m_view->setModelOffset(m_modelOffsetX, m_modelOffsetY);
+    m_view->setSheetNoteNamesVisible(m_showNoteNames);
+}
+
+void MainWindow::openSettings()
+{
+    QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
+    SettingsDialog dialog(m_fingerings, this, m_brightness, m_international,
+                          settings.value(QStringLiteral("stage/backdrop")).toString(),
+                          settings.value(QStringLiteral("stage/backdropZoom"), 1.0).toFloat(),
+                          QPointF(settings.value(QStringLiteral("stage/backdropX"), 0.5).toDouble(),
+                                  settings.value(QStringLiteral("stage/backdropY"), 0.5).toDouble()),
+                          m_midi.tracks(), m_visualTrack, m_multiInstrument,
+                          m_generalSoundFont, m_trackInstruments, m_sheetMusic,
+                          m_sheetOffsetX, m_sheetOffsetY, m_sheetZoom,
+                          m_sheetTheme, m_sheetSong, m_sheetOverlay,
+                          m_buttonMaterial, m_sheetNameStyle);
+
+    auto apply = [&]() {
+        m_brightness = dialog.brightness();
+        m_view->setBrightness(m_brightness);
+        m_buttonMaterial = dialog.buttonMaterial();
+        m_view->setButtonMaterial(m_buttonMaterial);
+        settings.setValue(QStringLiteral("look/buttonMaterial"), m_buttonMaterial);
+        m_fingerings = dialog.fingerings();
+        applyNotation(dialog.useInternational());
+        refreshChart();
+
+        // Instrument / MIDI track choices.
+        m_multiInstrument = dialog.multiInstrument();
+        m_generalSoundFont = dialog.generalSoundFont();
+        m_visualTrack = dialog.visualTrack();
+        m_trackInstruments = dialog.trackInstruments();
+        applyInstrumentSettings();
+        settings.setValue(QStringLiteral("midi/multiInstrument"), m_multiInstrument);
+        settings.setValue(QStringLiteral("midi/soundfont"), m_generalSoundFont);
+        settings.setValue(QStringLiteral("midi/visualTrack"), m_visualTrack);
+        QStringList instrumentEntries;
+        for (auto it = m_trackInstruments.constBegin(); it != m_trackInstruments.constEnd(); ++it)
+            instrumentEntries << QStringLiteral("%1:%2").arg(it.key()).arg(it.value());
+        settings.setValue(QStringLiteral("midi/trackInstruments"), instrumentEntries);
+
+        // Sheet music background replaces the chosen photo while enabled.
+        m_sheetMusic = dialog.sheetMusic();
+        m_sheetOffsetX = dialog.sheetOffsetX();
+        m_sheetOffsetY = dialog.sheetOffsetY();
+        m_sheetZoom = dialog.sheetZoom();
+        m_sheetTheme = dialog.sheetTheme();
+        m_sheetOverlay = dialog.sheetOverlay();
+        m_sheetNameStyle = dialog.sheetNameStyle();
+        settings.setValue(QStringLiteral("stage/sheetMusic"), m_sheetMusic);
+        settings.setValue(QStringLiteral("stage/sheetOffsetX"), m_sheetOffsetX);
+        settings.setValue(QStringLiteral("stage/sheetOffsetY"), m_sheetOffsetY);
+        settings.setValue(QStringLiteral("stage/sheetZoom"), m_sheetZoom);
+        settings.setValue(QStringLiteral("stage/sheetTheme"), m_sheetTheme);
+        settings.setValue(QStringLiteral("stage/sheetOverlay"), m_sheetOverlay);
+        settings.setValue(QStringLiteral("stage/sheetNameStyle"), m_sheetNameStyle);
+        m_view->setSheetTheme(m_sheetTheme);
+        m_view->setSheetOffset(m_sheetOffsetX, m_sheetOffsetY);
+        m_view->setSheetZoom(m_sheetZoom);
+        m_view->setSheetOverlay(SheetOverlay(m_sheetOverlay));
+        m_view->setSheetNameStyle(m_sheetNameStyle);
+        m_view->setSheetMusicEnabled(m_sheetMusic);
+
+        const QString path = dialog.backdropPath();
+        const float zoom = dialog.backdropZoom();
+        const QPointF center = dialog.backdropCenter();
+        if (path.isEmpty()) {
+            settings.remove(QStringLiteral("stage/backdrop"));
+            settings.remove(QStringLiteral("stage/backdropZoom"));
+            settings.remove(QStringLiteral("stage/backdropX"));
+            settings.remove(QStringLiteral("stage/backdropY"));
+            m_view->setBackdrop(QImage());
+            return;
+        }
+        settings.setValue(QStringLiteral("stage/backdrop"), path);
+        settings.setValue(QStringLiteral("stage/backdropZoom"), zoom);
+        settings.setValue(QStringLiteral("stage/backdropX"), center.x());
+        settings.setValue(QStringLiteral("stage/backdropY"), center.y());
+        m_view->setBackdrop(QImage(path), zoom, center);
+    };
+
+    connect(&dialog, &SettingsDialog::changed, this, apply);
+    dialog.exec();
+    apply();
+}
+
+void MainWindow::loadBackdrop()
+{
+    QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
+    m_sheetMusic = settings.value(QStringLiteral("stage/sheetMusic"), true).toBool();
+    m_sheetOffsetX = settings.value(QStringLiteral("stage/sheetOffsetX"), -12.0).toFloat();
+    m_sheetOffsetY = settings.value(QStringLiteral("stage/sheetOffsetY"), -29.0).toFloat();
+    m_sheetZoom = settings.value(QStringLiteral("stage/sheetZoom"), 1.41).toFloat();
+    m_modelOffsetX = settings.value(QStringLiteral("stage/modelOffsetX"), 0.0).toFloat();
+    m_modelOffsetY = settings.value(QStringLiteral("stage/modelOffsetY"), 0.0).toFloat();
+    m_showNoteNames = settings.value(QStringLiteral("stage/showNoteNames"), true).toBool();
+    m_sheetTheme = settings.value(QStringLiteral("stage/sheetTheme"),
+                                  QStringLiteral("royal-purple")).toString();
+    m_sheetOverlay = settings.value(QStringLiteral("stage/sheetOverlay"), 1).toInt();
+    m_sheetNameStyle = settings.value(QStringLiteral("stage/sheetNameStyle"), 0).toInt();
+    m_buttonMaterial = settings.value(QStringLiteral("look/buttonMaterial"), 1).toInt();
+    m_view->setButtonMaterial(m_buttonMaterial);
+    m_view->setSheetNameStyle(m_sheetNameStyle);
+    m_view->setSheetTheme(m_sheetTheme);
+    m_view->setSheetOffset(m_sheetOffsetX, m_sheetOffsetY);
+    m_view->setSheetZoom(m_sheetZoom);
+    m_view->setModelOffset(m_modelOffsetX, m_modelOffsetY);
+    m_view->setSheetNoteNamesVisible(m_showNoteNames);
+    m_view->setSheetOverlay(SheetOverlay(m_sheetOverlay));
+    m_view->setSheetMusicEnabled(m_sheetMusic);
+    QString path = settings.value(QStringLiteral("stage/backdrop")).toString();
+    if (path.isEmpty()) path = QStringLiteral(ASSET_DIR) + QStringLiteral("/oil.jpg");
+    const QImage photo(path);
+    if (photo.isNull()) return;
+    m_view->setBackdrop(photo,
+                        settings.value(QStringLiteral("stage/backdropZoom"), 1.0).toFloat(),
+                        QPointF(settings.value(QStringLiteral("stage/backdropX"), 0.5).toDouble(),
+                                settings.value(QStringLiteral("stage/backdropY"), 0.5).toDouble()));
+}
+
+void MainWindow::applyInstrumentSettings()
+{
+    m_midi.setMultiInstrument(m_multiInstrument);
+    m_midi.setVisualTrack(m_visualTrack);
+    m_midi.setTrackInstruments(m_trackInstruments);
+    m_audio.setMultiInstrument(m_multiInstrument);
+    if (!m_multiInstrument) return;
+
+    // A GM font is needed for the non-trumpet tracks. If the user did not pick
+    // one, look for a system GM soundfont so the feature works out of the box.
+    QString font = m_generalSoundFont;
+    if (font.isEmpty() || !QFileInfo::exists(font)) {
+        const QStringList candidates{
+            QStringLiteral("/usr/share/sounds/sf2/FluidR3_GM.sf2"),
+            QStringLiteral("/usr/share/soundfonts/FluidR3_GM.sf2"),
+            QStringLiteral("/usr/share/sounds/sf2/TimGM6mb.sf2"),
+            QStringLiteral("/home/dani/Downloads/.venv-sheetsage/lib/python3.12/site-packages/pretty_midi/TimGM6mb.sf2"),
+            QStringLiteral("/home/dani/Documents/sra-korg-gui-linux-x64/assets/TimGM6mb.sf2"),
+        };
+        for (const QString &candidate : candidates) {
+            if (QFileInfo::exists(candidate)) { font = candidate; break; }
+        }
+    }
+    if (!font.isEmpty() && QFileInfo::exists(font)) {
+        // Remember the working font so Settings shows it and later runs reuse it.
+        m_generalSoundFont = font;
+        QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+            .setValue(QStringLiteral("midi/soundfont"), font);
+        m_audio.loadGeneralSoundFont(font);
+    }
+}
+
+void MainWindow::exportVideo()
+{
+    if (m_midi.path().isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("Export video"),
+                                 QStringLiteral("Load a MIDI file first."));
+        return;
+    }
+
+    // Choose the output resolution before anything is rendered. The dialog is
+    // cancellable, and so is the render itself.
+    QDialog dialog(this);
+    dialog.setWindowTitle(QStringLiteral("Export video"));
+    dialog.setStyleSheet(QStringLiteral(
+        "QDialog,QWidget{background:#242424;color:#EDEDED;}"
+        "QLabel{color:#EDEDED;}"
+        "QComboBox{background:#2E2E2E;color:#EDEDED;border:1px solid #444444;padding:6px;}"
+        "QPushButton{background:#3A3A3A;color:#EDEDED;border:1px solid #555555;"
+        "padding:8px 18px;border-radius:4px;}"));
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(QStringLiteral("Render the loaded MIDI to an MP4 video."), &dialog));
+    layout->addWidget(new QLabel(QStringLiteral("Resolution"), &dialog));
+    auto *resolution = new QComboBox(&dialog);
+    resolution->addItem(QStringLiteral("960 x 540"), QSize(960, 540));
+    resolution->addItem(QStringLiteral("1280 x 720"), QSize(1280, 720));
+    resolution->addItem(QStringLiteral("1920 x 1080"), QSize(1920, 1080));
+    resolution->addItem(QStringLiteral("854 x 480"), QSize(854, 480));
+    resolution->setCurrentIndex(1);
+    layout->addWidget(resolution);
+
+    auto *buttons = new QHBoxLayout;
+    buttons->addStretch(1);
+    auto *cancel = new QPushButton(QStringLiteral("Cancel"), &dialog);
+    auto *exportButton = new QPushButton(QStringLiteral("Export"), &dialog);
+    connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(exportButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    buttons->addWidget(cancel);
+    buttons->addWidget(exportButton);
+    layout->addLayout(buttons);
+    if (dialog.exec() != QDialog::Accepted) return;
+
+    const QSize size = resolution->currentData().toSize();
+    const QString suggested = QFileInfo(m_midi.path()).completeBaseName()
+                              + QStringLiteral(".mp4");
+    const QString out = saveFileDialog(
+        QStringLiteral("Export video"), suggested,
+        QStringLiteral("MP4 video (*.mp4);;WebM video (*.webm)"),
+        QStringLiteral("*.mp4 *.webm|Video"));
+    if (out.isEmpty()) return;
+
+    VideoExporter::Options options;
+    options.modelPath = QStringLiteral(ASSET_DIR) + QStringLiteral("/trumpet.glb");
+    options.midiPath = m_midi.path();
+    options.outputPath = out;
+    options.soundFont = QStringLiteral(SF2_PATH);
+    options.width = size.width();
+    options.height = size.height();
+    options.brightness = m_view->brightness();
+    options.buttonMaterial = m_view->buttonMaterial();
+    // Take the stage straight from the live view so the exported video keeps
+    // the background, its crop/zoom and the camera exactly as displayed.
+    options.backdrop = m_view->backdropImage();
+    options.backdropZoom = m_view->backdropZoom();
+    options.backdropCenter = m_view->backdropCenter();
+    options.sheetMusic = m_view->sheetMusicEnabled();
+    options.sheetOverlay = int(m_view->sheetOverlay());
+    options.sheetNameStyle = m_view->sheetNameStyle();
+    options.sheetTheme = m_view->sheetTheme();
+    options.sheetOffsetX = m_view->sheetOffsetX();
+    options.sheetOffsetY = m_view->sheetOffsetY();
+    options.sheetZoom = m_view->sheetZoom();
+    options.multiInstrument = m_multiInstrument;
+    options.generalSoundFont = m_generalSoundFont;
+    options.visualTrack = m_visualTrack;
+    options.trackInstruments = m_trackInstruments;
+    options.fingerings = m_fingerings;
+    // Export exactly the angle/zoom the user is looking at in the window.
+    options.yaw = m_view->yaw();
+    options.pitch = m_view->pitch();
+    options.distance = m_view->distance();
+    options.radius = m_view->radius();
+    options.international = m_international;
+
+    std::atomic<bool> cancelled{false};
+    std::atomic<int> renderProgress{0};
+    options.progress = &renderProgress;
+    QProgressDialog progress(QStringLiteral("Rendering video..."),
+                             QStringLiteral("Cancel"), 0, 100, this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setCancelButtonText(QStringLiteral("Cancel"));
+    progress.setMinimumDuration(0);
+    progress.setValue(0);
+    connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() {
+        cancelled = true;
+    });
+
+    // Render in a worker thread; use a short wait so the UI stays responsive
+    // without a tight busy loop. Progress comes from the exporter itself.
+    QString error;
+    bool ok = false;
+    QThread *worker = QThread::create([&]() {
+        VideoExporter exporter;
+        ok = exporter.render(options, &cancelled, &error);
+    });
+    worker->start();
+    while (!worker->isFinished()) {
+        QApplication::processEvents();
+        worker->wait(20);
+        progress.setValue(qMin(99, renderProgress.load()));
+    }
+    worker->wait();
+    delete worker;
+
+    progress.setValue(100);
+    if (!ok) {
+        QFile::remove(out);
+        if (!cancelled)
+            QMessageBox::warning(this, QStringLiteral("Export video"),
+                                 QStringLiteral("Export failed: %1").arg(error));
+    }
+}
+
+void MainWindow::toggleFullScreen()
+{
+    if (isFullScreen()) showNormal();
+    else showFullScreen();
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    // Space must always mean play/pause in the main window. Without this a
+    // focused push button (MIDI / Settings / Export, or the Settings button
+    // regaining focus after its dialog closes) treats Space as a click and
+    // re-opens Settings. Dialogs and text fields keep their normal Space.
+    if (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride) {
+        // Decide by the focus widget's window, not by the active window:
+        // after a dialog closes the active window may still be the dialog
+        // window, while a push button in the main window has focus.
+        QWidget *focus = QApplication::focusWidget();
+        if (focus && focus->window() == this) {
+            auto *key = static_cast<QKeyEvent *>(event);
+            if (key->key() == Qt::Key_Space
+                && !qobject_cast<QLineEdit *>(focus)
+                && !qobject_cast<QTextEdit *>(focus)
+                && !qobject_cast<QAbstractSpinBox *>(focus)) {
+                if (event->type() == QEvent::ShortcutOverride) {
+                    key->accept();
+                    return true;
+                }
+                if (!key->isAutoRepeat()) togglePlay();
+                key->accept();
+                return true;
+            }
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Space) {
+        if (!event->isAutoRepeat()) togglePlay();
+        event->accept();
+    } else if (event->key() == Qt::Key_F11) {
+        toggleFullScreen();
+        event->accept();
+    } else if (event->key() == Qt::Key_Escape && isFullScreen()) {
+        showNormal();
+        event->accept();
+    } else {
+        QMainWindow::keyPressEvent(event);
+    }
+}
+
+void MainWindow::keyReleaseEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Space && QApplication::activeWindow() == this) {
+        event->accept();
+        return;
+    }
+    QMainWindow::keyReleaseEvent(event);
+}

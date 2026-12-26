@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="#EDEDED" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Minimalist 3-Line Staff -->
+  <line x1="3" y1="6" x2="21" y2="6" opacity="0.35" />
+  <line x1="3" y1="12" x2="21" y2="12" opacity="0.35" />
+  <line x1="3" y1="18" x2="21" y2="18" opacity="0.35" />
+
+  <!-- Beamed Eighth Notes -->
+  <path d="M9 17V7l8-2v10" />
+  <circle cx="7" cy="17" r="2" fill="#EDEDED" stroke="none" />
+  <circle cx="15" cy="15" r="2" fill="#EDEDED" stroke="none" />
+</svg>
