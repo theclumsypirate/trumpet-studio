@@ -917,14 +917,3 @@ void MainWindow::saveRecording()
     }
 }
 
-void MainWindow::exportRecording()
-{
-    if (!m_recordingsCombo || m_recordingsCombo->count() == 0) return;
-    const QString path = m_recordingsCombo->currentData().toString();
-    if (path.isEmpty() || !QFile::exists(path)) return;
-    if (!m_midi.load(path)) return;
-    m_sheetSong = SheetSong::fromMidiFile(path);
-    m_view->setSheetSong(m_sheetSong);
-    m_view->setSheetTime(0.0);
-    exportVideo();
-}

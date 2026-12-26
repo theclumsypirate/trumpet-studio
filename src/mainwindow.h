@@ -38,7 +38,6 @@ private slots:
     void toggleFullScreen();
     void toggleRecording();
     void saveRecording();
-    void exportRecording();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -96,7 +95,6 @@ private:
     QElapsedTimer m_recordTimer;
     QVector<QString> m_recordings;
     QComboBox *m_recordingsCombo = nullptr;
-    Fluent::PushButton *m_exportRecordingButton = nullptr;
     QTimer *m_recordPulseTimer = nullptr;
     bool m_recordPulseState = false;
 };
