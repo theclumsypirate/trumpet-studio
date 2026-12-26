@@ -5,6 +5,10 @@
 
 3D trumpet app to visualize fingerings and follow sheet music.
 
+| GUI Interface |
+| :---: |
+| <img src="assets/trumpet_studio_prewiew.png" width="70%" style="border-radius: 8px;" alt="GUI Interface Preview"> |
+
 ### Features
 
 - **Dual Note Notation:** Supports both International and Solfège systems across all 12 chromatic notes:
@@ -13,6 +17,7 @@
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **International Notation** | C | C# | D | D# | E | F | F# | G | G# | A | A# | B |
 | **Solfège** | Do | Do# | Re | Re# | Mi | Fa | Fa# | Sol | Sol# | La | La# | Si |
+
 
 
 ### Credits
