@@ -34,10 +34,7 @@ A simple 3D trumpet app that lets you play, visualize fingerings, and follow she
 | Fluent UI (MIT) | [MIT](https://opensource.org/licenses/MIT) |
 | Custom code in this repo | GPL-3.0 (see [License](LICENSE)) |
 
-### Export options
 
-The export dialog offers multiple resolutions: 960x540, 1280x720, 1920x1080 (default), and 854x480.
-
-### License
+### License of this repo
 
 [LICENSE](LICENSE)
