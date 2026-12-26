@@ -20,7 +20,7 @@ A simple 3D trumpet app that lets you play, visualize fingerings, and follow she
 | **International Notation** | C | C# | D | D# | E | F | F# | G | G# | A | A# | B |
 | **Solfège** | Do | Do# | Re | Re# | Mi | Fa | Fa# | Sol | Sol# | La | La# | Si |
 
-- Supports Midi file 
+
 
 
 
