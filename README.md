@@ -3,7 +3,7 @@
   <h1 align="center">Trumpet Studio</h1>
 </div>
 
-3D trumpet app to visualize fingerings and follow sheet music.
+A simple 3D trumpet app that lets you play, visualize fingerings, and follow sheet music.
 
 | GUI Interface |
 | :---: |
