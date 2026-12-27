@@ -742,16 +742,13 @@ bool VideoExporter::renderAudio(const Options &options,
     void *cfg = settings();
     void *synth = newSynth(cfg);
     if (!synth) { deleteSettings(cfg); return false; }
+    // Export audio always uses the bundled trumpet soundfont, program 0:0
+    // (Trumpet Shupacabra). MIDI program changes / multi-instrument routing
+    // are intentionally ignored so the exported video never turns into piano
+    // or another General MIDI instrument.
     const int fontId = sfLoad(synth, options.soundFont.toUtf8().constData(), 1);
     if (fontId < 0 || !programSelect || programSelect(synth, 0, fontId, 0, 0) < 0) {
         deleteSynth(synth); deleteSettings(cfg); return false;
-    }
-    // Append a General MIDI font so the other tracks can be heard. The trumpet
-    // font stays at id `fontId`; all channels start on the trumpet program.
-    int gmFontId = fontId;
-    if (options.multiInstrument && !options.generalSoundFont.isEmpty()) {
-        const int loaded = sfLoad(synth, options.generalSoundFont.toUtf8().constData(), 0);
-        if (loaded >= 0) gmFontId = loaded;
     }
 
     const int rate = 44100;
@@ -767,16 +764,13 @@ bool VideoExporter::renderAudio(const Options &options,
 
     struct Scheduled {
         long long frame; int note; int velocity; bool on;
-        int channel; int program; int track;
     };
     std::vector<Scheduled> events;
     for (const MidiPlayer::ExportNote &n : notes) {
         const long long on = (long long)(n.seconds * rate);
         const long long off = on + (long long)(n.durationMs / 1000.0 * rate);
-        events.push_back({on, n.note, n.velocity, true, qBound(0, n.channel, 15),
-                          qBound(0, n.program, 127), n.track});
-        events.push_back({off, n.note, 0, false, qBound(0, n.channel, 15),
-                          qBound(0, n.program, 127), n.track});
+        events.push_back({on, n.note, n.velocity, true});
+        events.push_back({off, n.note, 0, false});
     }
     std::stable_sort(events.begin(), events.end(),
                      [](const Scheduled &a, const Scheduled &b) { return a.frame < b.frame; });
@@ -794,21 +788,8 @@ bool VideoExporter::renderAudio(const Options &options,
         const int count = (int)std::min<long long>(block, total - done);
         while (next < events.size() && events[next].frame <= done) {
             const Scheduled &ev = events[next++];
-            // Per-track instrument choice wins; otherwise the trumpet track
-            // uses the trumpet font and others keep their recorded program.
-            const int choice = options.trackInstruments.value(ev.track, -1);
-            const bool isTrumpet = choice == -2 ||
-                (choice == -1 && options.visualTrack >= 0 && ev.track == options.visualTrack);
-            const int program = (choice >= 0) ? choice : ev.program;
-            const int ch = (!options.multiInstrument || isTrumpet) ? 0
-                                                                   : 1 + (ev.channel % 15);
-            if (ev.on && options.multiInstrument && !isTrumpet && programSelect) {
-                const int bank = (ch == 9) ? 128 : 0;
-                programSelect(synth, ch, unsigned(gmFontId), unsigned(bank),
-                              unsigned(program));
-            }
-            if (ev.on) noteOn(synth, ch, ev.note, ev.velocity);
-            else noteOff(synth, ch, ev.note);
+            if (ev.on) noteOn(synth, 0, ev.note, ev.velocity);
+            else noteOff(synth, 0, ev.note);
         }
         writeFloat(synth, count, buffer.data(), 0, 2, buffer.data(), 1, 2);
         pcm.resize(count * 4);
