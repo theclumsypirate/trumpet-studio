@@ -636,6 +636,7 @@ struct SheetMusicRenderer::Impl {
         double x = 0, y = 0, steps = 0, beat = 0, durBeats = 0;
         double anchorSec = 0;  // actual time used for this head's x slot / spacing
         double drawOffset = 0; // notehead x offset for chords containing seconds
+        double dotX = 0;       // absolute x of the first augmentation dot
         QString durType;
         int dots = 0;          // augmentation dots after the notehead
         bool tieIn = false;    // continuation of a tied long note
@@ -974,8 +975,9 @@ struct SheetMusicRenderer::Impl {
             if (h.dots > 0) {
                 const int st = int(std::llround(h.steps));
                 const double dy = (st % 2 == 0) ? -0.5 * ls : 0.0;
+                const double baseDotX = h.dotX > 0 ? h.dotX : noteX + 0.94 * ls;
                 for (int d = 0; d < h.dots; ++d) {
-                    const double dx = noteX + 0.94 * ls + d * 0.34 * ls;
+                    const double dx = baseDotX + d * 0.34 * ls;
                     boxes.push_back({dx - 0.18 * ls, dx + 0.18 * ls,
                                      h.y + dy - 0.18 * ls, h.y + dy + 0.18 * ls});
                 }
@@ -1168,9 +1170,40 @@ struct SheetMusicRenderer::Impl {
                     // sit side by side without overlapping (head width is
                     // about 1.15 staff spaces).
                     for (size_t n = k; n < m; ++n)
-                        laid[hs[n]].drawOffset = ((n - k) % 2 == 0 ? 0.64 : -0.64) * ls;
+                        laid[hs[n]].drawOffset = ((n - k) % 2 == 0 ? 0.72 : -0.72) * ls;
                 }
                 k = m;
+            }
+        }
+
+        // Augmentation dots of a chord sit in one column to the right of the
+        // widest notehead; dots that would land on the same space are nudged
+        // further right so they never overlap each other or a notehead.
+        for (const Item &it : items) {
+            double maxX = -1e18;
+            for (int hi : it.heads)
+                maxX = std::max(maxX, laid[hi].x + laid[hi].drawOffset);
+            std::vector<std::pair<double, int>> used;
+            for (int hi : it.heads) {
+                Head &h = laid[hi];
+                if (h.dots <= 0) continue;
+                const int st = int(std::llround(h.steps));
+                const double dy = (st % 2 == 0) ? -0.5 * ls : 0.0;
+                const double dotY = h.y + dy;
+                int col = 0;
+                for (;;) {
+                    bool clash = false;
+                    for (const auto &u : used) {
+                        if (u.second == col && std::abs(u.first - dotY) < 0.6 * ls) {
+                            clash = true;
+                            break;
+                        }
+                    }
+                    if (!clash) break;
+                    ++col;
+                }
+                h.dotX = maxX + 0.94 * ls + col * 0.34 * ls;
+                used.push_back({dotY, col});
             }
         }
 
@@ -1395,8 +1428,11 @@ struct SheetMusicRenderer::Impl {
             double left = std::max(headLeft, 0.74 * ls - h.drawOffset);
             double right = std::max(headRight, 0.74 * ls + h.drawOffset);
             if (h.hasAcc && h.accShow) left = std::max(left, h.x - h.accX);
-            if (h.dots > 0)
-                right = std::max(right, noteX - h.x + 0.96 * ls + (h.dots - 1) * 0.34 * ls);
+            if (h.dots > 0) {
+                const double baseDotX = h.dotX > 0 ? h.dotX : noteX + 0.94 * ls;
+                right = std::max(right, baseDotX - h.x + 0.18 * ls
+                                           + (h.dots - 1) * 0.34 * ls);
+            }
             if (h.stemDir != 0) {
                 const double sL = h.x - h.stemX, sR = h.stemX - h.x;
                 left = std::max(left, -sL + 0.06 * ls);
@@ -2156,8 +2192,9 @@ struct SheetMusicRenderer::Impl {
                 const int st = int(std::llround(head.steps));
                 const double dy = (st % 2 == 0) ? -0.5 * ls : 0.0;
                 const double r = 0.14 * ls;
+                const double baseDotX = head.dotX > 0 ? X(head.dotX) : hx + 0.94 * ls;
                 for (int d = 0; d < head.dots; ++d) {
-                    const double dx = hx + 0.94 * ls + d * 0.34 * ls;
+                    const double dx = baseDotX + d * 0.34 * ls;
                     p.drawEllipse(QPointF(dx, head.y + dy), r, r);
                 }
             }
