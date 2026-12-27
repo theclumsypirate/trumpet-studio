@@ -114,6 +114,9 @@ jobs:
         run: |
           set -e
           APPDIR="$PWD/TrumpetStudio.AppDir"
+          # linuxdeploy creates AppRun as a symlink to usr/bin/trumpet-studio.
+          # Writing through it would overwrite the executable with this script.
+          rm -f "$APPDIR/AppRun"
           cat > "$APPDIR/AppRun" <<'APPRUN'
           #!/bin/bash
           HERE="$(dirname "$(readlink -f "${0}")")"
