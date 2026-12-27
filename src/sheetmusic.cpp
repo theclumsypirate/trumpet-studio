@@ -199,14 +199,36 @@ Spelling spellPitch(int pitch, const QMap<int, int> &kmap, QMap<int, int> &mstat
     return s;
 }
 
-QString durTypeOf(double beats)
+// Standard note values (in quarter-note beats) including a single
+// augmentation dot, ordered from longest to shortest. The sheet splits
+// held MIDI notes into these values (with ties) instead of rounding the
+// whole duration to one plain notehead.
+struct DurValue {
+    double beats;
+    const char *kind;
+    int dots;
+};
+const DurValue kDurValues[] = {
+    {6.0, "whole", 1},   {4.0, "whole", 0},
+    {3.0, "half", 1},    {2.0, "half", 0},
+    {1.5, "quarter", 1}, {1.0, "quarter", 0},
+    {0.75, "eighth", 1}, {0.5, "eighth", 0},
+    {0.375, "s16", 1},   {0.25, "s16", 0},
+    {0.1875, "s32", 1},  {0.125, "s32", 0},
+};
+
+DurValue durValueOf(double beats)
 {
-    if (beats >= 3.9) return QStringLiteral("whole");
-    if (beats >= 1.9) return QStringLiteral("half");
-    if (beats >= 0.9) return QStringLiteral("quarter");
-    if (beats >= 0.45) return QStringLiteral("eighth");
-    if (beats >= 0.22) return QStringLiteral("s16");
-    return QStringLiteral("s32");
+    for (const DurValue &v : kDurValues)
+        if (beats + 1e-6 >= v.beats) return v;
+    return kDurValues[sizeof(kDurValues) / sizeof(kDurValues[0]) - 1];
+}
+
+double largestDurValueLE(double beats)
+{
+    for (const DurValue &v : kDurValues)
+        if (v.beats <= beats + 1e-6) return v.beats;
+    return 0.125;
 }
 
 // ---------------- fonts ----------------
@@ -612,8 +634,11 @@ struct SheetMusicRenderer::Impl {
         const SheetNote *note = nullptr;
         int staff = 0;
         double x = 0, y = 0, steps = 0, beat = 0, durBeats = 0;
+        double anchorSec = 0;  // actual time used for this head's x slot / spacing
         double drawOffset = 0; // notehead x offset for chords containing seconds
         QString durType;
+        int dots = 0;          // augmentation dots after the notehead
+        bool tieIn = false;    // continuation of a tied long note
         int letter = 0, alter = 0;
         bool show = false;
         QVector<double> ledger;
@@ -650,10 +675,12 @@ struct SheetMusicRenderer::Impl {
     struct Dynamic { double x = 0, y = 0; int staff = 0; QString text; };
     struct Hairpin { double x0 = 0, x1 = 0, y = 0; QString kind; int staff = 0; };
     struct PedalMark { double x0 = 0, x1 = 0, y = 0; };
+    struct Tie { double x0 = 0, y0 = 0, x1 = 0, y1 = 0; int dir = -1; };
     struct Score {
         std::vector<Head> notes;
         std::vector<Rest> rests;
         std::vector<Beam> beams;
+        std::vector<Tie> ties;
         std::vector<Barline> barlines;
         std::vector<Clef> clefs;
         std::vector<KeyAcc> keyaccs;
@@ -936,6 +963,15 @@ struct SheetMusicRenderer::Impl {
                 else
                     boxes.push_back({fx, fx + wls * ls, h.stemTipY - yminDown * ls, h.stemTipY + 0.06 * ls});
             }
+            if (h.dots > 0) {
+                const int st = int(std::llround(h.steps));
+                const double dy = (st % 2 == 0) ? -0.5 * ls : 0.0;
+                for (int d = 0; d < h.dots; ++d) {
+                    const double dx = noteX + 0.94 * ls + d * 0.34 * ls;
+                    boxes.push_back({dx - 0.18 * ls, dx + 0.18 * ls,
+                                     h.y + dy - 0.18 * ls, h.y + dy + 0.18 * ls});
+                }
+            }
             if (h.hasAcc && h.accShow) {
                 boxes.push_back(accBoxAt(h.accKind, h.accX, h.accY));
             }
@@ -993,22 +1029,78 @@ struct SheetMusicRenderer::Impl {
         const QMap<int, int> kmap = keyLetterAlters(flats, sharps);
         auto xAt = [&](double t) { return geo.playheadX + mapXAt(t); };
 
-        std::vector<Head> laid;
-        laid.reserve(song.notes.size());
-        std::map<int, QMap<int, int>> measState;
-        std::unordered_map<long long, bool> seenSlots;
+        // Split every MIDI note into engraved values matching its real held
+        // length: quantise to a 32nd-note beat grid, break at barlines and
+        // decompose into plain/dotted note values tied together.
+        struct Span {
+            const SheetNote *note = nullptr;
+            double anchorSec = 0;
+            double beat = 0;
+            double durBeats = 0;
+            bool tieIn = false;
+        };
+        std::vector<Span> spans;
+        spans.reserve(song.notes.size());
+        const double kGrid = 0.125; // 32nd note in quarter-note beats
         for (const SheetNote &n : song.notes) {
             const auto snapIt = snappedStart.find(&n);
             const double st = snapIt != snappedStart.end() ? snapIt->second : n.start;
-            const long long slotKey = (long long)std::llround(st * 1000.0) * 128 + n.pitch;
+            const double held = std::max(0.0, n.end - n.start);
+            const double en = st + held;
+            const double sb = song.secToBeat(st);
+            const double eb = song.secToBeat(en);
+            const double qs = std::round(sb / kGrid) * kGrid;
+            const double qd = std::max(kGrid,
+                std::round(std::max(0.0, eb - sb) / kGrid) * kGrid);
+            const double qe = qs + qd;
+            std::vector<std::pair<double, double>> pieces;
+            double cur = qs;
+            while (cur < qe - 1e-6) {
+                const double nextBar =
+                    (std::floor(cur / bpmM + 1e-9) + 1.0) * bpmM;
+                const double chunkEnd = std::min(qe, nextBar);
+                double c = cur;
+                while (c < chunkEnd - 1e-6) {
+                    const double rem = chunkEnd - c;
+                    const double dur = std::min(largestDurValueLE(rem), rem);
+                    pieces.push_back({c, dur});
+                    c += dur;
+                    if (dur <= 1e-9) break;
+                }
+                cur = chunkEnd;
+            }
+            if (pieces.empty()) pieces.push_back({qs, kGrid});
+            for (size_t k = 0; k < pieces.size(); ++k) {
+                Span sp;
+                sp.note = &n;
+                sp.beat = pieces[k].first;
+                sp.durBeats = pieces[k].second;
+                // First head stays at the exact onset; continuations sit at
+                // the rhythmic boundary (so ties line up with barlines).
+                sp.anchorSec = k == 0 ? st : song.beatToSec(sp.beat);
+                sp.tieIn = k > 0;
+                spans.push_back(sp);
+            }
+        }
+
+        std::vector<Head> laid;
+        laid.reserve(spans.size());
+        std::map<int, QMap<int, int>> measState;
+        std::unordered_map<long long, bool> seenSlots;
+        for (const Span &span : spans) {
+            const SheetNote &n = *span.note;
+            const long long slotKey =
+                (long long)std::llround(span.anchorSec * 1000.0) * 128 + n.pitch;
             if (seenSlots.find(slotKey) != seenSlots.end()) continue;
             seenSlots[slotKey] = true;
             Head h;
             h.note = &n;
             h.staff = n.pitch >= 60 ? 0 : 1;
-            h.x = xAt(st);
-            h.beat = song.secToBeat(st);
-            h.durBeats = std::max(0.05, (n.end - n.start) * bpm / 60.0);
+            h.x = xAt(span.anchorSec);
+            h.anchorSec = span.anchorSec;
+            h.beat = span.beat;
+            h.durBeats = span.durBeats;
+            h.tieIn = span.tieIn;
             const int measIdx = int(std::floor(h.beat / bpmM));
             const Spelling sp = spellPitch(n.pitch, kmap, measState[measIdx]);
             const int base = h.staff == 0 ? 30 : 18;
@@ -1017,7 +1109,6 @@ struct SheetMusicRenderer::Impl {
             h.letter = sp.letter;
             h.alter = sp.alter;
             h.show = sp.show;
-            h.durType = durTypeOf(h.durBeats);
             if (h.steps < 0) {
                 for (int s = -2; s > h.steps - 1; s -= 2) h.ledger.push_back(yOnStaff(s, h.staff));
             } else if (h.steps > 8) {
@@ -1042,9 +1133,10 @@ struct SheetMusicRenderer::Impl {
             it.x = laid[i].x;
             it.beat = laid[i].beat;
             for (size_t k = i; k < j; ++k) it.durBeats = std::max(it.durBeats, laid[k].durBeats);
-            const QString dt = durTypeOf(it.durBeats);
+            const DurValue dv = durValueOf(it.durBeats);
             for (size_t k = i; k < j; ++k) {
-                laid[k].durType = dt;
+                laid[k].durType = QString::fromLatin1(dv.kind);
+                laid[k].dots = dv.dots;
                 it.heads.push_back(int(k));
             }
             items.push_back(it);
@@ -1200,6 +1292,36 @@ struct SheetMusicRenderer::Impl {
             score.notes.push_back(h);
         }
 
+        // Ties between the continuation heads of a split long note.
+        {
+            std::unordered_map<const SheetNote *, std::vector<int>> groups;
+            for (int i = 0; i < int(score.notes.size()); ++i)
+                groups[score.notes[size_t(i)].note].push_back(i);
+            for (auto &kv : groups) {
+                std::vector<int> &g = kv.second;
+                if (g.size() < 2) continue;
+                std::sort(g.begin(), g.end(), [&](int a, int b) {
+                    return score.notes[size_t(a)].x < score.notes[size_t(b)].x;
+                });
+                for (size_t k = 0; k + 1 < g.size(); ++k) {
+                    const Head &a = score.notes[size_t(g[k])];
+                    const Head &b = score.notes[size_t(g[k + 1])];
+                    if (a.staff != b.staff || std::abs(a.y - b.y) > 0.1 * ls) continue;
+                    Tie tie;
+                    // Start after any augmentation dots so the tie never
+                    // collides with the dot next to the notehead.
+                    tie.x0 = a.x + a.drawOffset
+                              + (a.dots > 0 ? 0.62 + 0.34 * a.dots + 0.38 : 0.62) * ls;
+                    tie.x1 = b.x + b.drawOffset - 0.62 * ls;
+                    tie.y0 = a.y;
+                    tie.y1 = b.y;
+                    const int dir = a.stemDir != 0 ? a.stemDir : b.stemDir;
+                    tie.dir = dir > 0 ? 1 : -1; // opposite the stems
+                    score.ties.push_back(tie);
+                }
+            }
+        }
+
         // Accidental placement: keep clear of the notehead and ledger lines,
         // and put colliding accidentals of a chord in separate columns.
         {
@@ -1254,14 +1376,14 @@ struct SheetMusicRenderer::Impl {
         // ledger lines and accidentals). Used to widen the time->x map so the
         // engraving can never overlap horizontally.
         for (const Head &h : score.notes) {
-            const auto sit = snappedStart.find(h.note);
-            const double st = sit != snappedStart.end() ? sit->second : h.note->start;
-            AnchorExt &e = anchorExt[st];
+            AnchorExt &e = anchorExt[h.anchorSec];
             const double noteX = h.x + h.drawOffset;
             double left = noteX - h.x + 0.60 * ls, right = noteX - h.x + 0.60 * ls;
             left = std::max(left, noteX - h.x + 0.74 * ls);
             right = std::max(right, noteX - h.x + 0.74 * ls);
             if (h.hasAcc && h.accShow) left = std::max(left, h.x - h.accX);
+            if (h.dots > 0)
+                right = std::max(right, noteX - h.x + 0.96 * ls + (h.dots - 1) * 0.34 * ls);
             if (h.stemDir != 0) {
                 const double sL = h.x - h.stemX, sR = h.stemX - h.x;
                 left = std::max(left, -sL + 0.06 * ls);
@@ -1811,7 +1933,8 @@ struct SheetMusicRenderer::Impl {
         struct Label { double x = 0, y = 0, w = 0; QString text; double alpha = 1; bool visible = false; };
         std::vector<Head const *> order;
         order.reserve(score.notes.size());
-        for (const Head &h : score.notes) order.push_back(&h);
+        for (const Head &h : score.notes)
+            if (!h.tieIn) order.push_back(&h);
         auto labelXOf = [](const Head *h) { return h->x + h->drawOffset; };
         std::stable_sort(order.begin(), order.end(), [labelXOf](const Head *a, const Head *b) {
             return labelXOf(a) < labelXOf(b);
@@ -1967,6 +2090,24 @@ struct SheetMusicRenderer::Impl {
             }
         }
 
+        // Ties connecting the engraved pieces of held notes.
+        for (const Tie &tie : score.ties) {
+            if (!vis(tie.x0, 120) && !vis(tie.x1, 120)) continue;
+            const double x0 = X(tie.x0), x1 = X(tie.x1);
+            const double bulge = tie.dir * 0.85 * ls;
+            QPainterPath path;
+            path.moveTo(x0, tie.y0);
+            path.cubicTo(x0 + (x1 - x0) * 0.28, tie.y0 + bulge,
+                         x0 + (x1 - x0) * 0.72, tie.y1 + bulge,
+                         x1, tie.y1);
+            fillWhite(0.62);
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(QColor(255, 255, 255, int(std::lround(0.70 * 255.0))),
+                          std::max(1.0, 0.13 * ls), Qt::SolidLine, Qt::RoundCap));
+            p.drawPath(path);
+            p.setPen(Qt::NoPen);
+        }
+
         // Notes.
         for (const Head &head : score.notes) {
             if (!vis(head.x, 150)) continue;
@@ -1997,6 +2138,16 @@ struct SheetMusicRenderer::Impl {
             drawHeadShape(p, hx, head.y, ls,
                           head.durType == QLatin1String("whole") || head.durType == QLatin1String("half"),
                           vH);
+            if (head.dots > 0) {
+                fillWhite(vH);
+                const int st = int(std::llround(head.steps));
+                const double dy = (st % 2 == 0) ? -0.5 * ls : 0.0;
+                const double r = 0.14 * ls;
+                for (int d = 0; d < head.dots; ++d) {
+                    const double dx = hx + 0.94 * ls + d * 0.34 * ls;
+                    p.drawEllipse(QPointF(dx, head.y + dy), r, r);
+                }
+            }
             if (head.staccato) {
                 const double yy = head.stemDir ? head.y - head.stemDir * 1.25 * ls : head.y - 1.25 * ls;
                 fillWhite(vH);

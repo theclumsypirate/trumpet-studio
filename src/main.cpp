@@ -16,6 +16,7 @@
 #include <QTimer>
 
 #include "midiplayer.h"
+#include "sheetmusic.h"
 
 int main(int argc, char *argv[])
 {
@@ -40,6 +41,29 @@ int main(int argc, char *argv[])
         for (const MidiPlayer::TrackInfo &info : tracks)
             qInfo() << "track" << info.index << info.label();
         return 0;
+    }
+
+    if (argc == 4 && QString(argv[1]) == QStringLiteral("--sheet-test")) {
+        // Renders one sheet-music frame to PNG for visual checks (no window).
+        QGuiApplication app(argc, argv);
+        SheetMusicRenderer renderer;
+        renderer.setSong(SheetSong::fromMidiFile(QString::fromLocal8Bit(argv[2])));
+        renderer.setGeometry(qEnvironmentVariableIntValue("TRUMPET_SHEET_WIDTH") > 0
+                                 ? qEnvironmentVariableIntValue("TRUMPET_SHEET_WIDTH") : 1280,
+                             qEnvironmentVariableIntValue("TRUMPET_SHEET_HEIGHT") > 0
+                                 ? qEnvironmentVariableIntValue("TRUMPET_SHEET_HEIGHT") : 720,
+                             qEnvironmentVariable("TRUMPET_SHEET_ZOOM", QStringLiteral("1.0")).toDouble());
+        renderer.setShowNoteNames(qEnvironmentVariableIntValue("TRUMPET_SHEET_NAMES") != 0);
+        if (qEnvironmentVariableIsSet("TRUMPET_SHEET_OVERLAY"))
+            renderer.setOverlay(static_cast<SheetOverlay>(
+                qEnvironmentVariableIntValue("TRUMPET_SHEET_OVERLAY")));
+        if (qEnvironmentVariableIsSet("TRUMPET_SHEET_THEME"))
+            renderer.setTheme(qEnvironmentVariable("TRUMPET_SHEET_THEME"));
+        const double t = qEnvironmentVariableIsSet("TRUMPET_SHEET_TIME")
+            ? qEnvironmentVariable("TRUMPET_SHEET_TIME").toDouble() : 0.5;
+        const bool ok = renderer.render(t).save(QString::fromLocal8Bit(argv[3]));
+        qInfo() << (ok ? "SHEET OK" : "SHEET FAILED");
+        return ok ? 0 : 1;
     }
 
     if (argc == 3 && QString(argv[1]) == QStringLiteral("--export-test")) {
@@ -74,6 +98,16 @@ int main(int argc, char *argv[])
             ? qEnvironmentVariableIntValue("TRUMPET_EXPORT_BUTTON_MATERIAL")
             : settings.value(QStringLiteral("look/buttonMaterial"), 1).toInt();
         options.gloss = settings.value(QStringLiteral("look/gloss"), 0.65).toFloat();
+        options.sheetMusic = qEnvironmentVariableIntValue("TRUMPET_EXPORT_SHEET_MUSIC") != 0;
+        options.sheetOverlay = qEnvironmentVariableIntValue("TRUMPET_EXPORT_SHEET_OVERLAY");
+        options.sheetTheme = qEnvironmentVariable("TRUMPET_EXPORT_SHEET_THEME",
+                                                    QStringLiteral("royal-purple"));
+        options.sheetZoom = qEnvironmentVariable("TRUMPET_EXPORT_SHEET_ZOOM",
+                                                   QStringLiteral("1.0")).toDouble();
+        options.sheetOffsetX = qEnvironmentVariable("TRUMPET_EXPORT_SHEET_OFFSET_X",
+                                                      QStringLiteral("0")).toFloat();
+        options.sheetOffsetY = qEnvironmentVariable("TRUMPET_EXPORT_SHEET_OFFSET_Y",
+                                                      QStringLiteral("0")).toFloat();
         options.multiInstrument =
             settings.value(QStringLiteral("midi/multiInstrument"), false).toBool();
         options.trumpetPreset =
