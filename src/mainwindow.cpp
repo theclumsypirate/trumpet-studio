@@ -179,13 +179,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     topLayout->addStretch();
     // Recordings dropdown at the top (above everything).
     m_recordingsCombo = new QComboBox(top);
-    m_recordingsCombo->setToolTip(QStringLiteral("Select a recorded take"));
-    if (m_recordings.isEmpty()) {
-        m_recordingsCombo->addItem(QStringLiteral("Not yet recordings"), QVariant());
-    } else {
-        for (const QString &p : m_recordings)
-            m_recordingsCombo->addItem(QFileInfo(p).fileName(), p);
-    }
+    m_recordingsCombo->setToolTip(
+        QStringLiteral("Select a recorded take or the loaded MIDI file"));
+    m_recordingsCombo->addItem(QStringLiteral("Loaded MIDI"), QVariant());
+    for (const QString &p : m_recordings)
+        m_recordingsCombo->addItem(QFileInfo(p).fileName(), p);
     m_midiButton = new Fluent::PushButton(QStringLiteral("MIDI"),
                                           Fluent::PushButton::Subtle, top);
     m_midiButton->setCompact(true);
@@ -526,6 +524,9 @@ void MainWindow::openMidi()
 bool MainWindow::loadMidiFile(const QString &file, bool autoplay)
 {
     if (file.isEmpty() || !m_midi.load(file)) return false;
+    // A newly opened MIDI becomes the export target again instead of a take
+    // that was recorded earlier in this session.
+    if (m_recordingsCombo) m_recordingsCombo->setCurrentIndex(0);
     m_sheetSong = SheetSong::fromMidiFile(file);
     m_view->setSheetSong(m_sheetSong);
     m_view->setSheetTime(0.0);
@@ -1141,10 +1142,6 @@ void MainWindow::saveRecording()
 
     m_recordings.append(path);
     if (m_recordingsCombo) {
-        if (m_recordingsCombo->count() == 1
-            && !m_recordingsCombo->itemData(0).isValid()) {
-            m_recordingsCombo->removeItem(0);
-        }
         m_recordingsCombo->addItem(QFileInfo(path).fileName(), path);
         m_recordingsCombo->setCurrentIndex(m_recordingsCombo->count() - 1);
     }

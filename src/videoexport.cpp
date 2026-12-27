@@ -915,10 +915,20 @@ bool VideoExporter::render(const Options &options, std::atomic<bool> *cancelled,
     // to "all") the track with the most notes. Each note start picks its
     // fingering and note name from the same chart the live view uses.
     int visualTrack = options.visualTrack;
-    if (visualTrack < 0) {
+    bool trackHasNotes = false;
+    if (visualTrack >= 0) {
+        for (const MidiPlayer::ExportNote &n : notes) {
+            if (n.track == visualTrack) { trackHasNotes = true; break; }
+        }
+    }
+    if (visualTrack < 0 || !trackHasNotes) {
+        // The chosen track may not exist in this file (a recorded take is
+        // single-track while the loaded MIDI had another track selected).
+        // Fall back to the track with the most notes so the valves still move.
         QMap<int, int> counts;
         for (const MidiPlayer::ExportNote &n : notes) ++counts[n.track];
         int bestCount = 0;
+        visualTrack = -1;
         for (auto it = counts.constBegin(); it != counts.constEnd(); ++it) {
             if (it.value() > bestCount) { bestCount = it.value(); visualTrack = it.key(); }
         }
