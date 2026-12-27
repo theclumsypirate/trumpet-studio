@@ -55,6 +55,8 @@ public:
         float pitch = 18.0f;
         float distance = 0.0f; // <= 0 keeps the auto-framed distance
         float radius = 0.0f;
+        float modelOffsetX = 0.0f;
+        float modelOffsetY = 0.0f;
     };
 
     ~VideoExporter();

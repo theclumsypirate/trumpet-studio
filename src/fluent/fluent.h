@@ -103,6 +103,8 @@ public:
     void setKind(Kind kind);
     void setGlyph(Glyph glyph);
     void setCompact(bool compact);
+    // Alert state (used while recording): paints the label and border red.
+    void setAlert(bool alert);
     QSize sizeHint() const override;
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -115,6 +117,7 @@ private:
     Kind m_kind = Subtle;
     Glyph m_glyph = Glyph::None;
     bool m_compact = false;
+    bool m_alert = false;
     qreal m_hover = 0.0;
     qreal m_press = 0.0;
     QVariantAnimation m_hoverAnim;

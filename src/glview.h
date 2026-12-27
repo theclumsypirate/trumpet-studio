@@ -94,6 +94,7 @@ public:
 
 signals:
     void arrangeSheetRequested();
+    void fullScreenRequested();
     void sheetOffsetChangedByUser(float x, float y);
     void sheetZoomChangedByUser(float zoom);
 
@@ -189,6 +190,7 @@ private:
     QPushButton *m_zoomInButton = nullptr;
     QPushButton *m_zoomOutButton = nullptr;
     QPushButton *m_sheetButton = nullptr;
+    QPushButton *m_fullscreenButton = nullptr;
     bool m_trumpetVisible = true;
     bool m_sheetArrangeMode = false;
     float m_modelOffsetX = 0.0f;

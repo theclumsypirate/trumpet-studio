@@ -475,6 +475,7 @@ PushButton::PushButton(const QString &text, Kind kind, QWidget *parent)
 void PushButton::setKind(Kind kind) { m_kind = kind; update(); }
 void PushButton::setGlyph(Glyph glyph) { m_glyph = glyph; updateGeometry(); update(); }
 void PushButton::setCompact(bool compact) { m_compact = compact; updateGeometry(); update(); }
+void PushButton::setAlert(bool alert) { m_alert = alert; update(); }
 
 void PushButton::animate(QVariantAnimation &anim, qreal &field, qreal target) {
     anim.stop();
@@ -516,6 +517,11 @@ void PushButton::paintEvent(QPaintEvent *) {
     } else {
         bg = alpha(t.hover, int(m_hover * 40 + m_press * 30));
         fg = mix(t.textDim, t.text, m_hover);
+    }
+    if (m_alert && enabled) {
+        fg = QColor(255, 92, 92);
+        bg = mix(bg, QColor(220, 50, 50), 0.18);
+        border = QColor(220, 70, 70, 210);
     }
     if (!enabled) {
         bg = alpha(t.strokeSoft, 120);

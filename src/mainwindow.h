@@ -16,6 +16,7 @@
 #include "fluent/fluent.h"
 
 class QEvent;
+class QHBoxLayout;
 class QLabel;
 class PianoKeyboard;
 
@@ -96,5 +97,10 @@ private:
     QVector<QString> m_recordings;
     QComboBox *m_recordingsCombo = nullptr;
     QTimer *m_recordPulseTimer = nullptr;
+    QTimer *m_recordElapsedTimer = nullptr;
     bool m_recordPulseState = false;
+    QWidget *m_viewerFrame = nullptr;
+    QHBoxLayout *m_contentLayout = nullptr;
+    int m_viewerIndex = -1;
+    bool m_viewerFullscreen = false;
 };

@@ -235,6 +235,15 @@ GlView::GlView(QWidget *parent) : QOpenGLWidget(parent)
                                      + QStringLiteral("QPushButton{font-size:20px;}"));
     }
     connect(m_sheetButton, &QPushButton::clicked, this, &GlView::arrangeSheetRequested);
+    m_fullscreenButton = makeZoomButton(QString(), QStringLiteral("Fullscreen viewer"));
+    const QIcon fullscreenIcon(QStringLiteral(ASSET_DIR "/fullscreen.svg"));
+    if (!fullscreenIcon.isNull()) {
+        m_fullscreenButton->setIcon(fullscreenIcon);
+        m_fullscreenButton->setIconSize(QSize(20, 20));
+    } else {
+        m_fullscreenButton->setText(QStringLiteral("\u26f6"));
+    }
+    connect(m_fullscreenButton, &QPushButton::clicked, this, &GlView::fullScreenRequested);
     placeOverlayButtons();
 }
 
@@ -945,6 +954,10 @@ void GlView::placeOverlayButtons()
     if (m_sheetButton) {
         m_sheetButton->move(x, qMax(margin, bottomY - 2 * (gap + button)));
         m_sheetButton->raise();
+    }
+    if (m_fullscreenButton) {
+        m_fullscreenButton->move(x, qMax(margin, bottomY - 3 * (gap + button)));
+        m_fullscreenButton->raise();
     }
 }
 

@@ -83,6 +83,14 @@ QString timeText(double seconds)
         .arg(whole % 60, 2, 10, QLatin1Char('0'));
 }
 
+QString recordTimeText(qint64 milliseconds)
+{
+    const qint64 total = qMax<qint64>(0, milliseconds / 1000);
+    return QStringLiteral("%1:%2")
+        .arg(total / 60, 2, 10, QLatin1Char('0'))
+        .arg(total % 60, 2, 10, QLatin1Char('0'));
+}
+
 const char *kNoteNames[12][2] = {
     {"Do", "C"},   {"Do#", "C#"}, {"Re", "D"},   {"Mib", "Eb"},
     {"Mi", "E"},   {"Fa", "F"},   {"Fa#", "F#"}, {"Sol", "G"},
@@ -110,6 +118,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     auto *topLayout = new QHBoxLayout(top);
     topLayout->setContentsMargins(0, 0, 0, 0);
     topLayout->addStretch();
+    // Recordings dropdown at the top (above everything).
+    m_recordingsCombo = new QComboBox(top);
+    m_recordingsCombo->setToolTip(QStringLiteral("Select a recorded take"));
+    if (m_recordings.isEmpty()) {
+        m_recordingsCombo->addItem(QStringLiteral("Not yet recordings"), QVariant());
+    } else {
+        for (const QString &p : m_recordings)
+            m_recordingsCombo->addItem(QFileInfo(p).fileName(), p);
+    }
     m_midiButton = new Fluent::PushButton(QStringLiteral("MIDI"),
                                           Fluent::PushButton::Subtle, top);
     m_midiButton->setCompact(true);
@@ -127,6 +144,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     exportButton->setToolTip(QStringLiteral("Render the loaded MIDI to a video (Ctrl+E)"));
     connect(exportButton, &QAbstractButton::clicked, this, &MainWindow::exportVideo);
     topLayout->addWidget(m_midiButton);
+    topLayout->addWidget(m_recordingsCombo);
     topLayout->addWidget(settings);
     topLayout->addWidget(exportButton);
     layout->addWidget(top);
@@ -138,12 +156,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     layout->addWidget(content, 1);
 
     auto *viewer = new QFrame(content);
+    m_viewerFrame = viewer;
     viewer->setStyleSheet(panelStyle());
     auto *viewerLayout = new QVBoxLayout(viewer);
     viewerLayout->setContentsMargins(10, 10, 10, 10);
     m_view = new GlView(viewer);
     m_view->setMinimumHeight(300);
     connect(m_view, &GlView::arrangeSheetRequested, this, &MainWindow::arrangeSheetMusic);
+    connect(m_view, &GlView::fullScreenRequested, this, &MainWindow::toggleFullScreen);
     viewerLayout->addWidget(m_view, 1);
 
     m_transport = new QWidget(viewer);
@@ -171,11 +191,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     viewerStatusLayout->setContentsMargins(4, 4, 4, 4);
     viewerStatusLayout->addStretch();
     m_recordButton = new Fluent::PushButton(QStringLiteral("Record"), Fluent::PushButton::Subtle, viewerStatus);
+    m_recordButton->setFixedWidth(128);
     m_recordButton->setToolTip(QStringLiteral("Toggle recording of piano key presses"));
     connect(m_recordButton, &QAbstractButton::clicked, this, &MainWindow::toggleRecording);
     viewerStatusLayout->addWidget(m_recordButton);
     viewerLayout->addWidget(viewerStatus);
     contentLayout->addWidget(viewer, 1);
+    m_contentLayout = contentLayout;
+
+    // Recording status: the button pulses red every 500 ms and its label
+    // counts elapsed time once per second.
+    m_recordPulseTimer = new QTimer(this);
+    m_recordPulseTimer->setInterval(500);
+    connect(m_recordPulseTimer, &QTimer::timeout, this, [this]() {
+        m_recordPulseState = !m_recordPulseState;
+        if (m_recordButton) m_recordButton->setAlert(m_recordPulseState);
+    });
+    m_recordElapsedTimer = new QTimer(this);
+    m_recordElapsedTimer->setInterval(1000);
+    connect(m_recordElapsedTimer, &QTimer::timeout, this, [this]() {
+        if (!m_recording || !m_recordButton) return;
+        m_recordButton->setText(QStringLiteral("Stop %1")
+                                    .arg(recordTimeText(m_recordTimer.elapsed())));
+    });
 
     auto *pianoPanel = new QFrame(root);
     pianoPanel->setStyleSheet(panelStyle());
@@ -441,7 +479,21 @@ void MainWindow::toggleRecording()
         m_recordedNotes.clear();
         m_recordedEvents.clear();
         m_recordTimer.start();
+        m_recordPulseState = false;
+        if (m_recordButton) {
+            m_recordButton->setText(QStringLiteral("Stop 00:00"));
+            m_recordButton->setAlert(false);
+        }
+        if (m_recordPulseTimer) m_recordPulseTimer->start();
+        if (m_recordElapsedTimer) m_recordElapsedTimer->start();
     } else {
+        if (m_recordPulseTimer) m_recordPulseTimer->stop();
+        if (m_recordElapsedTimer) m_recordElapsedTimer->stop();
+        m_recordPulseState = false;
+        if (m_recordButton) {
+            m_recordButton->setAlert(false);
+            m_recordButton->setText(QStringLiteral("Record"));
+        }
         saveRecording();
     }
 }
@@ -662,9 +714,15 @@ void MainWindow::applyInstrumentSettings()
 
 void MainWindow::exportVideo()
 {
-    if (m_midi.path().isEmpty()) {
+    // A selected recording takes precedence over the loaded MIDI file.
+    const QString selectedRecording = m_recordingsCombo
+        ? m_recordingsCombo->currentData().toString()
+        : QString();
+    const QString exportPath = selectedRecording.isEmpty() ? m_midi.path()
+                                                           : selectedRecording;
+    if (exportPath.isEmpty()) {
         QMessageBox::information(this, QStringLiteral("Export video"),
-                                 QStringLiteral("Load a MIDI file first."));
+                                 QStringLiteral("Load a MIDI file or select a recording first."));
         return;
     }
 
@@ -701,7 +759,7 @@ void MainWindow::exportVideo()
     if (dialog.exec() != QDialog::Accepted) return;
 
     const QSize size = resolution->currentData().toSize();
-    const QString suggested = QFileInfo(m_midi.path()).completeBaseName()
+    const QString suggested = QFileInfo(exportPath).completeBaseName()
                               + QStringLiteral(".mp4");
     const QString out = saveFileDialog(
         QStringLiteral("Export video"), suggested,
@@ -711,7 +769,7 @@ void MainWindow::exportVideo()
 
     VideoExporter::Options options;
     options.modelPath = QStringLiteral(ASSET_DIR) + QStringLiteral("/trumpet.glb");
-    options.midiPath = m_midi.path();
+    options.midiPath = exportPath;
     options.outputPath = out;
     options.soundFont = QStringLiteral(SF2_PATH);
     options.width = size.width();
@@ -740,6 +798,8 @@ void MainWindow::exportVideo()
     options.pitch = m_view->pitch();
     options.distance = m_view->distance();
     options.radius = m_view->radius();
+    options.modelOffsetX = m_view->modelOffsetX();
+    options.modelOffsetY = m_view->modelOffsetY();
     options.international = m_international;
 
     std::atomic<bool> cancelled{false};
@@ -783,8 +843,23 @@ void MainWindow::exportVideo()
 
 void MainWindow::toggleFullScreen()
 {
-    if (isFullScreen()) showNormal();
-    else showFullScreen();
+    if (!m_viewerFrame) return;
+    if (m_viewerFullscreen) {
+        m_viewerFrame->showNormal();
+        m_viewerFrame->setWindowFlags(Qt::Widget);
+        m_viewerFrame->setParent(centralWidget());
+        if (m_contentLayout)
+            m_contentLayout->insertWidget(qMax(0, m_viewerIndex), m_viewerFrame, 1);
+        m_viewerFrame->show();
+        m_viewerFullscreen = false;
+    } else {
+        m_viewerIndex = m_contentLayout ? m_contentLayout->indexOf(m_viewerFrame) : -1;
+        if (m_contentLayout) m_contentLayout->removeWidget(m_viewerFrame);
+        m_viewerFrame->setParent(nullptr);
+        m_viewerFrame->setWindowFlags(Qt::Window);
+        m_viewerFrame->showFullScreen();
+        m_viewerFullscreen = true;
+    }
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -794,11 +869,24 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     // regaining focus after its dialog closes) treats Space as a click and
     // re-opens Settings. Dialogs and text fields keep their normal Space.
     if (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride) {
+        // While the viewer is fullscreen its own top-level window has focus,
+        // so handle Escape/F11 here (qApp forwards every event to this filter).
+        if (m_viewerFullscreen && event->type() == QEvent::KeyPress) {
+            auto *key = static_cast<QKeyEvent *>(event);
+            if (key->key() == Qt::Key_Escape || key->key() == Qt::Key_F11) {
+                toggleFullScreen();
+                key->accept();
+                return true;
+            }
+        }
         // Decide by the focus widget's window, not by the active window:
         // after a dialog closes the active window may still be the dialog
         // window, while a push button in the main window has focus.
         QWidget *focus = QApplication::focusWidget();
-        if (focus && focus->window() == this) {
+        const bool mainWindowFocus = focus
+            && (focus->window() == this
+                || (m_viewerFullscreen && focus->window() == m_viewerFrame));
+        if (focus && mainWindowFocus) {
             auto *key = static_cast<QKeyEvent *>(event);
             if (key->key() == Qt::Key_Space
                 && !qobject_cast<QLineEdit *>(focus)
@@ -825,8 +913,8 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     } else if (event->key() == Qt::Key_F11) {
         toggleFullScreen();
         event->accept();
-    } else if (event->key() == Qt::Key_Escape && isFullScreen()) {
-        showNormal();
+    } else if (event->key() == Qt::Key_Escape && (m_viewerFullscreen || isFullScreen())) {
+        toggleFullScreen();
         event->accept();
     } else {
         QMainWindow::keyPressEvent(event);
@@ -882,7 +970,9 @@ void MainWindow::saveRecording()
     // Tempo meta event at time 0
     // delta 0, FF 51 03, tempo 500000
     ts << (quint8)0x00;
-    ts.writeRawData("ÿQ", 3);
+    // Tempo meta event: FF 51 03 07 A1 20 (500000 us per quarter = 120 bpm).
+    { const unsigned char tempoMeta[3] = {0xFF, 0x51, 0x03};
+      ts.writeRawData(reinterpret_cast<const char *>(tempoMeta), 3); }
     ts << (quint8)0x07; ts << (quint8)0xA1; ts << (quint8)0x20;
 
     int prevTime = 0;
@@ -904,7 +994,8 @@ void MainWindow::saveRecording()
     }
     // End of track
     ts << (quint8)0x00;
-    ts.writeRawData("ÿ/ ", 3);
+    { const unsigned char endOfTrack[3] = {0xFF, 0x2F, 0x00};
+      ts.writeRawData(reinterpret_cast<const char *>(endOfTrack), 3); }
 
     out.writeRawData("MTrk", 4);
     quint32 trkLen = track.size(); out << trkLen;
@@ -913,6 +1004,10 @@ void MainWindow::saveRecording()
 
     m_recordings.append(path);
     if (m_recordingsCombo) {
+        if (m_recordingsCombo->count() == 1
+            && !m_recordingsCombo->itemData(0).isValid()) {
+            m_recordingsCombo->removeItem(0);
+        }
         m_recordingsCombo->addItem(QFileInfo(path).fileName(), path);
         m_recordingsCombo->setCurrentIndex(m_recordingsCombo->count() - 1);
     }

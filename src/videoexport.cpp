@@ -671,6 +671,7 @@ QImage VideoExporter::renderFrame(const Options &options, const int pressed[3], 
     QMatrix4x4 model;
     model.translate(-m_center * m_scale);
     model.scale(m_scale);
+    model.translate(options.modelOffsetX, options.modelOffsetY, 0.0f);
 
     gl->glUseProgram(m_program);
     gl->glUniformMatrix4fv(m_projectionLoc, 1, GL_FALSE, projection.constData());
