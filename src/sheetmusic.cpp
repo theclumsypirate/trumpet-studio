@@ -882,11 +882,19 @@ struct SheetMusicRenderer::Impl {
         std::stable_sort(seq.begin(), seq.end(), [](const SheetNote *a, const SheetNote *b) {
             return a->start < b->start;
         });
-        const double clusterWindow = 0.085;
+        // Only notes that are practically simultaneous belong to the same
+        // chord. Measuring the window in beats (just under a 64th note)
+        // keeps fast runs of 16ths/32nds as separate, properly stemmed notes
+        // at any tempo instead of collapsing them into one blob.
+        const double clusterBeats = 0.06;
         double clusterT = -1e9;
+        double clusterB = 0.0;
         for (const SheetNote *n : seq) {
-            if (clusterT < -1e8 || n->start - clusterT > clusterWindow)
+            const double b = song.secToBeat(n->start);
+            if (clusterT < -1e8 || b - clusterB > clusterBeats) {
                 clusterT = n->start;
+                clusterB = b;
+            }
             snappedStart[n] = clusterT;
         }
     }
@@ -1135,6 +1143,7 @@ struct SheetMusicRenderer::Impl {
             for (size_t k = i; k < j; ++k) it.durBeats = std::max(it.durBeats, laid[k].durBeats);
             const DurValue dv = durValueOf(it.durBeats);
             for (size_t k = i; k < j; ++k) {
+                laid[k].durBeats = it.durBeats;
                 laid[k].durType = QString::fromLatin1(dv.kind);
                 laid[k].dots = dv.dots;
                 it.heads.push_back(int(k));
@@ -1155,8 +1164,11 @@ struct SheetMusicRenderer::Impl {
                 size_t m = k + 1;
                 while (m < hs.size() && laid[hs[m]].y - laid[hs[m - 1]].y < 0.95 * ls) ++m;
                 if (m - k >= 2) {
+                    // Second intervals share a stem but their noteheads must
+                    // sit side by side without overlapping (head width is
+                    // about 1.15 staff spaces).
                     for (size_t n = k; n < m; ++n)
-                        laid[hs[n]].drawOffset = ((n - k) % 2 == 0 ? 0.52 : -0.52) * ls;
+                        laid[hs[n]].drawOffset = ((n - k) % 2 == 0 ? 0.64 : -0.64) * ls;
                 }
                 k = m;
             }
@@ -1378,9 +1390,10 @@ struct SheetMusicRenderer::Impl {
         for (const Head &h : score.notes) {
             AnchorExt &e = anchorExt[h.anchorSec];
             const double noteX = h.x + h.drawOffset;
-            double left = noteX - h.x + 0.60 * ls, right = noteX - h.x + 0.60 * ls;
-            left = std::max(left, noteX - h.x + 0.74 * ls);
-            right = std::max(right, noteX - h.x + 0.74 * ls);
+            const double headRight = h.drawOffset + 0.60 * ls;
+            const double headLeft = 0.60 * ls - h.drawOffset;
+            double left = std::max(headLeft, 0.74 * ls - h.drawOffset);
+            double right = std::max(headRight, 0.74 * ls + h.drawOffset);
             if (h.hasAcc && h.accShow) left = std::max(left, h.x - h.accX);
             if (h.dots > 0)
                 right = std::max(right, noteX - h.x + 0.96 * ls + (h.dots - 1) * 0.34 * ls);
