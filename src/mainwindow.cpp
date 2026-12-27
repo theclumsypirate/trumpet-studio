@@ -722,6 +722,7 @@ void MainWindow::setTrumpetPreset(int preset)
         if (pos >= 0) m_soundCombo->setCurrentIndex(pos);
     }
     m_audio.setTrumpetPreset(m_trumpetPreset);
+    m_midi.setTrumpetPreset(m_trumpetPreset);
     QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
         .setValue(QStringLiteral("midi/trumpetPreset"), m_trumpetPreset);
 }

@@ -72,6 +72,18 @@ int main(int argc, char *argv[])
         options.buttonMaterial = qEnvironmentVariableIsSet("TRUMPET_EXPORT_BUTTON_MATERIAL")
             ? qEnvironmentVariableIntValue("TRUMPET_EXPORT_BUTTON_MATERIAL")
             : settings.value(QStringLiteral("look/buttonMaterial"), 1).toInt();
+        options.gloss = settings.value(QStringLiteral("look/gloss"), 0.65).toFloat();
+        options.multiInstrument =
+            settings.value(QStringLiteral("midi/multiInstrument"), false).toBool();
+        options.trumpetPreset =
+            settings.value(QStringLiteral("midi/trumpetPreset"), 0).toInt();
+        const QStringList savedInstruments =
+            settings.value(QStringLiteral("midi/trackInstruments")).toStringList();
+        for (const QString &entry : savedInstruments) {
+            const QStringList parts = entry.split(QLatin1Char(':'));
+            if (parts.size() == 2)
+                options.trackInstruments.insert(parts[0].toInt(), parts[1].toInt());
+        }
         options.fingerings = defaultFingerings();
         std::atomic<bool> cancelled{false};
         QString error;

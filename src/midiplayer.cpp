@@ -300,8 +300,11 @@ void MidiPlayer::tick()
             if (m_multiInstrument) {
                 // Every track plays one of the bundled trumpet presets on its
                 // own melodic channel so different presets can sound together.
-                const int preset = TrumpetPresets::normalize(
-                    m_trackInstruments.value(event.track, -1));
+                const int fallback = TrumpetPresets::normalize(m_trumpetPreset);
+                const auto chosen = m_trackInstruments.constFind(event.track);
+                const int preset = (chosen != m_trackInstruments.constEnd()
+                                    && TrumpetPresets::contains(chosen.value()))
+                    ? chosen.value() : fallback;
                 m_audio->playTrumpetNote(event.note, event.velocity, event.durationMs,
                                          TrumpetPresets::channelForTrack(event.track),
                                          preset);

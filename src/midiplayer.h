@@ -45,6 +45,9 @@ public:
     // When true, each track plays its own bundled trumpet preset.
     void setMultiInstrument(bool on) { m_multiInstrument = on; }
     bool multiInstrument() const { return m_multiInstrument; }
+    // Global sound chosen from the top-left picker; used for any track without
+    // a valid per-track override.
+    void setTrumpetPreset(int preset) { m_trumpetPreset = preset; }
 
     // Per-track choice: one of the bundled trumpet soundfont presets (see
     // trumpetpresets.h); invalid/old values fall back to the default preset.
@@ -89,6 +92,7 @@ private:
     QVector<TrackInfo> m_tracks;
     QMap<int, int> m_trackInstruments;
     int m_visualTrack = -1;
+    int m_trumpetPreset = 0;
     bool m_multiInstrument = false;
     size_t m_index = 0;
     QTimer *m_timer = nullptr;

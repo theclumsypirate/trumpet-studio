@@ -763,8 +763,10 @@ bool VideoExporter::renderAudio(const Options &options,
     // Export audio always uses the bundled trumpet soundfont and only its
     // trumpet presets; MIDI program changes are ignored so the exported video
     // never turns into piano or another General MIDI instrument.
+    const int globalPreset = TrumpetPresets::normalize(options.trumpetPreset);
     const int fontId = sfLoad(synth, options.soundFont.toUtf8().constData(), 1);
-    if (fontId < 0 || !programSelect || programSelect(synth, 0, fontId, 0, 0) < 0) {
+    if (fontId < 0 || !programSelect
+        || programSelect(synth, 0, fontId, 0, unsigned(globalPreset)) < 0) {
         deleteSynth(synth); deleteSettings(cfg); return false;
     }
 
@@ -789,9 +791,13 @@ bool VideoExporter::renderAudio(const Options &options,
         const long long off = on + (long long)(n.durationMs / 1000.0 * rate);
         const int channel = options.multiInstrument
             ? TrumpetPresets::channelForTrack(n.track) : 0;
-        const int preset = options.multiInstrument
-            ? TrumpetPresets::normalize(options.trackInstruments.value(n.track, -1))
-            : TrumpetPresets::normalize(options.trumpetPreset);
+        int preset = globalPreset;
+        if (options.multiInstrument) {
+            const auto chosen = options.trackInstruments.constFind(n.track);
+            if (chosen != options.trackInstruments.constEnd()
+                && TrumpetPresets::contains(chosen.value()))
+                preset = chosen.value();
+        }
         events.push_back({on, n.note, n.velocity, true, channel, preset});
         events.push_back({off, n.note, 0, false, channel, preset});
     }
