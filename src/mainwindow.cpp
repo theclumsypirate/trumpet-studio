@@ -678,11 +678,16 @@ void MainWindow::openSettings()
         const float zoom = dialog.backdropZoom();
         const QPointF center = dialog.backdropCenter();
         if (path.isEmpty()) {
-            settings.remove(QStringLiteral("stage/backdrop"));
-            settings.remove(QStringLiteral("stage/backdropZoom"));
-            settings.remove(QStringLiteral("stage/backdropX"));
-            settings.remove(QStringLiteral("stage/backdropY"));
-            m_view->setBackdrop(QImage());
+            // Fall back to the default painting.jpg instead of clearing the backdrop
+            QString newPath = AppPaths::asset("painting.jpg");
+            const QImage fallback(newPath);
+            if (!fallback.isNull()) {
+                settings.setValue(QStringLiteral("stage/backdrop"), newPath);
+                settings.setValue(QStringLiteral("stage/backdropZoom"), zoom > 0.0f ? zoom : 1.0f);
+                settings.setValue(QStringLiteral("stage/backdropX"), center.x());
+                settings.setValue(QStringLiteral("stage/backdropY"), center.y());
+                m_view->setBackdrop(fallback, zoom > 0.0f ? zoom : 1.0f, center);
+            }
             return;
         }
         settings.setValue(QStringLiteral("stage/backdrop"), path);
