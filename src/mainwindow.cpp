@@ -115,6 +115,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     layout->setSpacing(10);
 
     auto *top = new QWidget(root);
+    m_topBar = top;
     auto *topLayout = new QHBoxLayout(top);
     topLayout->setContentsMargins(0, 0, 0, 0);
     topLayout->addStretch();
@@ -197,7 +198,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     viewerStatusLayout->addWidget(m_recordButton);
     viewerLayout->addWidget(viewerStatus);
     contentLayout->addWidget(viewer, 1);
-    m_contentLayout = contentLayout;
 
     // Recording status: the button pulses red every 500 ms and its label
     // counts elapsed time once per second.
@@ -216,6 +216,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     });
 
     auto *pianoPanel = new QFrame(root);
+    m_pianoPanel = pianoPanel;
     pianoPanel->setStyleSheet(panelStyle());
     auto *pianoLayout = new QVBoxLayout(pianoPanel);
     pianoLayout->setContentsMargins(10, 8, 10, 8);
@@ -847,22 +848,18 @@ void MainWindow::exportVideo()
 
 void MainWindow::toggleFullScreen()
 {
-    if (!m_viewerFrame) return;
+    // Fullscreen only the trumpet viewer by hiding the rest of the UI and
+    // expanding the main window. Reparenting the QOpenGLWidget into a separate
+    // top-level window destroys its GL context and crashes on the next bind.
+    m_viewerFullscreen = !m_viewerFullscreen;
     if (m_viewerFullscreen) {
-        m_viewerFrame->showNormal();
-        m_viewerFrame->setWindowFlags(Qt::Widget);
-        m_viewerFrame->setParent(centralWidget());
-        if (m_contentLayout)
-            m_contentLayout->insertWidget(qMax(0, m_viewerIndex), m_viewerFrame, 1);
-        m_viewerFrame->show();
-        m_viewerFullscreen = false;
+        if (m_topBar) m_topBar->hide();
+        if (m_pianoPanel) m_pianoPanel->hide();
+        showFullScreen();
     } else {
-        m_viewerIndex = m_contentLayout ? m_contentLayout->indexOf(m_viewerFrame) : -1;
-        if (m_contentLayout) m_contentLayout->removeWidget(m_viewerFrame);
-        m_viewerFrame->setParent(nullptr);
-        m_viewerFrame->setWindowFlags(Qt::Window);
-        m_viewerFrame->showFullScreen();
-        m_viewerFullscreen = true;
+        showNormal();
+        if (m_topBar) m_topBar->show();
+        if (m_pianoPanel) m_pianoPanel->show();
     }
 }
 
