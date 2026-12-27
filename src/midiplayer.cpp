@@ -1,5 +1,6 @@
 #include "midiplayer.h"
 #include "audio.h"
+#include "trumpetpresets.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -297,17 +298,13 @@ void MidiPlayer::tick()
         const Event event = m_events[m_index++];
         if (m_audio) {
             if (m_multiInstrument) {
-                // Per-track choice wins; otherwise the trumpet track uses the
-                // trumpet font and other tracks keep their recorded GM program.
-                const int choice = m_trackInstruments.value(event.track, -1);
-                const bool isTrumpet = choice == -2 ||
-                    (choice == -1 && trumpetTrack >= 0 && event.track == trumpetTrack);
-                const int program = (choice >= 0) ? choice : event.program;
-                if (isTrumpet)
-                    m_audio->playMidiNote(event.note, event.velocity, event.durationMs);
-                else
-                    m_audio->playMidiNote(event.note, event.velocity, event.durationMs,
-                                          1 + (event.channel % 15), program);
+                // Every track plays one of the bundled trumpet presets on its
+                // own melodic channel so different presets can sound together.
+                const int preset = TrumpetPresets::normalize(
+                    m_trackInstruments.value(event.track, -1));
+                m_audio->playTrumpetNote(event.note, event.velocity, event.durationMs,
+                                         TrumpetPresets::channelForTrack(event.track),
+                                         preset);
             } else {
                 m_audio->playMidiNote(event.note, event.velocity, event.durationMs);
             }

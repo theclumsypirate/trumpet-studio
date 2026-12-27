@@ -44,7 +44,6 @@ public:
         float sheetZoom = 1.0f;
         int sheetNameStyle = 0;
         bool multiInstrument = false;
-        QString generalSoundFont;
         int visualTrack = -1;
         QMap<int, int> trackInstruments;
         bool international = false; // note names under the score

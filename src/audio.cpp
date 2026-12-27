@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "trumpetpresets.h"
 
 #include <QLibrary>
 #include <QTimer>
@@ -75,10 +76,10 @@ bool TrumpetAudio::initialize(const QString &soundfont)
     m_synth = g_newSynth(m_settings);
     if (!m_synth) return false;
 
-    const int soundFontId = g_sfLoad(m_synth, soundfont.toUtf8().constData(), 1);
-    if (soundFontId < 0) return false;
+    m_trumpetFontId = g_sfLoad(m_synth, soundfont.toUtf8().constData(), 1);
+    if (m_trumpetFontId < 0) return false;
     // The supplied soundfont's first preset is "Trumpet (Shupacabra)".
-    if (g_programSelect(m_synth, 0, unsigned(soundFontId), 0, 0) < 0) return false;
+    if (g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0, 0) < 0) return false;
 
     if (Pa_Initialize() != paNoError) return false;
     m_paInitialized = true;
@@ -94,29 +95,13 @@ bool TrumpetAudio::initialize(const QString &soundfont)
     return true;
 }
 
-bool TrumpetAudio::loadGeneralSoundFont(const QString &soundfont, QString *error)
-{
-    if (!m_ready || !g_sfLoad) {
-        if (error) *error = QStringLiteral("Synth is not ready");
-        return false;
-    }
-    if (m_generalFontId >= 0 && m_generalFontPath == soundfont) return true;
-    // Reset=0 keeps the trumpet font loaded; GM presets are appended.
-    const int id = g_sfLoad(m_synth, soundfont.toUtf8().constData(), 0);
-    if (id < 0) {
-        if (error) *error = QStringLiteral("Could not load the soundfont");
-        return false;
-    }
-    m_generalFontId = id;
-    m_generalFontPath = soundfont;
-    return true;
-}
-
 void TrumpetAudio::hold(int midiNote)
 {
     if (m_muted) return;
     if (!m_ready || midiNote < 0) return;
     releaseNote();
+    if (g_programSelect && m_trumpetFontId >= 0)
+        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0, 0);
     g_noteOn(m_synth, 0, midiNote, 100);
     m_note = midiNote;
 }
@@ -131,24 +116,22 @@ void TrumpetAudio::playMidiNote(int midiNote, int velocity, int durationMs)
 {
     if (m_muted) return;
     if (!m_ready || midiNote < 0) return;
+    if (g_programSelect && m_trumpetFontId >= 0)
+        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0, 0);
     g_noteOn(m_synth, 0, midiNote, qBound(1, velocity, 127));
     QTimer::singleShot(qBound(30, durationMs, 5000), this, [this, midiNote]() {
         if (g_noteOff) g_noteOff(m_synth, 0, midiNote);
     });
 }
 
-void TrumpetAudio::playMidiNote(int midiNote, int velocity, int durationMs,
-                                int channel, int program)
+void TrumpetAudio::playTrumpetNote(int midiNote, int velocity, int durationMs,
+                                   int channel, int preset)
 {
     if (!m_ready || midiNote < 0) return;
     const int ch = qBound(0, channel, 15);
-    // Select the channel's GM program from the general soundfont. Channel 9 is
-    // percussion in GM and uses bank 128.
-    if (g_programSelect) {
-        const int bank = (ch == 9) ? 128 : 0;
-        const int font = m_generalFontId >= 0 ? m_generalFontId : 0;
-        g_programSelect(m_synth, ch, unsigned(font), unsigned(bank),
-                        unsigned(qBound(0, program, 127)));
+    if (g_programSelect && m_trumpetFontId >= 0) {
+        g_programSelect(m_synth, ch, unsigned(m_trumpetFontId), 0,
+                        unsigned(TrumpetPresets::normalize(preset)));
     }
     g_noteOn(m_synth, ch, midiNote, qBound(1, velocity, 127));
     QTimer::singleShot(qBound(30, durationMs, 5000), this,

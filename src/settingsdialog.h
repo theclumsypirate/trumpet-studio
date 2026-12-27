@@ -34,7 +34,6 @@ public:
                             const QVector<MidiPlayer::TrackInfo> &tracks = {},
                             int visualTrack = -1,
                             bool multiInstrument = false,
-                            const QString &generalSoundFont = QString(),
                             const QMap<int, int> &trackInstruments = {},
                             bool sheetMusic = false,
                             float sheetOffsetX = 0.0f,
@@ -69,7 +68,6 @@ public:
     // Instrument / MIDI track choices, applied live as the user edits them.
     int visualTrack() const;
     bool multiInstrument() const;
-    QString generalSoundFont() const { return m_generalSoundFont; }
     QMap<int, int> trackInstruments() const;
 
 signals:
@@ -81,7 +79,6 @@ private slots:
     void editBackdrop();
     void removeBackdrop();
     void arrangeSheetMusic();
-    void chooseSoundFont();
 
 private:
     void updateBackdropUi();
@@ -111,14 +108,12 @@ private:
     QLineEdit *m_dialogCommandEdit = nullptr;
     QCheckBox *m_multiInstrument = nullptr;
     QComboBox *m_visualTrack = nullptr;
-    QLineEdit *m_soundFontEdit = nullptr;
     QVector<QComboBox *> m_trackInstrumentBoxes;
 
     QString m_backdropPath;
     float m_backdropZoom = 1.0f;
     QPointF m_backdropCenter{0.5, 0.5};
     QVector<MidiPlayer::TrackInfo> m_tracks;
-    QString m_generalSoundFont;
     QMap<int, int> m_trackInstruments;
     std::vector<Fingering> m_original;
 

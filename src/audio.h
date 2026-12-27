@@ -17,19 +17,16 @@ public:
     ~TrumpetAudio() override;
 
     bool initialize(const QString &soundfont);
-    // Load a second GM soundfont for multi-instrument playback. Notes then use
-    // their own channel and program; the trumpet is still one of the programs.
-    bool loadGeneralSoundFont(const QString &soundfont, QString *error = nullptr);
     void setMultiInstrument(bool on) { m_multiInstrument = on; }
     bool multiInstrument() const { return m_multiInstrument; }
     void setMuted(bool on) { m_muted = on; }
     bool muted() const { return m_muted; }
-    bool hasGeneralSoundFont() const { return m_generalFontId >= 0; }
     void play(int midiNote, int durationMs = 700);
     void hold(int midiNote);
     void playMidiNote(int midiNote, int velocity, int durationMs);
-    void playMidiNote(int midiNote, int velocity, int durationMs,
-                      int channel, int program);
+    // Play a note with one of the bundled trumpet presets on a track channel.
+    void playTrumpetNote(int midiNote, int velocity, int durationMs,
+                         int channel, int preset);
     void stop();
     bool isReady() const { return m_ready; }
 
@@ -47,8 +44,7 @@ private:
     void *m_synth = nullptr;
     PaStream *m_stream = nullptr;
     int m_note = -1;
-    int m_generalFontId = -1;
-    QString m_generalFontPath;
+    int m_trumpetFontId = -1;
     bool m_multiInstrument = false;
     bool m_muted = false;
     bool m_ready = false;

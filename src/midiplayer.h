@@ -42,13 +42,12 @@ public:
     void setVisualTrack(int index) { m_visualTrack = index; }
     int visualTrack() const { return m_visualTrack; }
 
-    // When true, notes are sent with their own channel/program so other
-    // instruments in a General MIDI soundfont are heard too.
+    // When true, each track plays its own bundled trumpet preset.
     void setMultiInstrument(bool on) { m_multiInstrument = on; }
     bool multiInstrument() const { return m_multiInstrument; }
 
-    // Per-track instrument choice: -1 = original recorded GM program,
-    // -2 = trumpet sound, 0..127 = a specific GM program.
+    // Per-track choice: one of the bundled trumpet soundfont presets (see
+    // trumpetpresets.h); invalid/old values fall back to the default preset.
     void setTrackInstruments(const QMap<int, int> &instruments) { m_trackInstruments = instruments; }
     QMap<int, int> trackInstruments() const { return m_trackInstruments; }
     int trackInstrument(int track) const { return m_trackInstruments.value(track, -1); }

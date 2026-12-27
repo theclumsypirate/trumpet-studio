@@ -1,6 +1,6 @@
 #include "settingsdialog.h"
 #include "backgroundeditor.h"
-#include "gminstruments.h"
+#include "trumpetpresets.h"
 #include "sheetmusiceditor.h"
 
 #include <QAbstractItemView>
@@ -104,7 +104,6 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
                                const QPointF &backdropCenter,
                                const QVector<MidiPlayer::TrackInfo> &tracks,
                                int visualTrack, bool multiInstrument,
-                               const QString &generalSoundFont,
                                const QMap<int, int> &trackInstruments,
                                bool sheetMusic, float sheetOffsetX,
                                float sheetOffsetY, float sheetZoom,
@@ -113,8 +112,7 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
                                int sheetNameStyle)
     : QDialog(parent), m_original(current), m_backdropPath(backdropPath),
       m_backdropZoom(backdropZoom), m_backdropCenter(backdropCenter),
-      m_tracks(tracks), m_generalSoundFont(generalSoundFont),
-      m_trackInstruments(trackInstruments), m_sheetOffsetX(sheetOffsetX),
+      m_tracks(tracks), m_trackInstruments(trackInstruments), m_sheetOffsetX(sheetOffsetX),
       m_sheetOffsetY(sheetOffsetY), m_sheetZoom(sheetZoom),
       m_sheetTheme(sheetTheme), m_sheetOverlay(sheetOverlay),
       m_buttonMaterial(buttonMaterial), m_sheetNameStyle(sheetNameStyle),
@@ -294,29 +292,18 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
             .setValue(QStringLiteral("dialogs/custom"), text.trimmed());
     });
 
-    // Instruments: a General MIDI soundfont lets the other tracks be heard,
-    // while one chosen track still drives the trumpet valves on screen.
+    // Instruments: every track uses one of the presets bundled in the
+    // trumpet soundfont; no General MIDI instruments are offered.
     auto *instrumentTitle = new QLabel(QStringLiteral("MIDI instruments"), this);
     instrumentTitle->setStyleSheet(QStringLiteral("font-size:16px;font-weight:600;color:#EDEDED;"));
     auto *instrumentSub = new QLabel(
-        QStringLiteral("The chosen track sounds as trumpet and drives the model on screen; "
-                       "every other track plays its own instrument from a General MIDI "
-                       "soundfont (guitar, bass, piano, etc)."), this);
+        QStringLiteral("Choose one of the bundled trumpet presets for each track. "
+                       "The trumpet track still drives the model on screen."), this);
     instrumentSub->setWordWrap(true);
 
     m_multiInstrument = new QCheckBox(
-        QStringLiteral("Play all instruments (General MIDI soundfont)"), this);
+        QStringLiteral("Use a separate trumpet preset for each track"), this);
     m_multiInstrument->setChecked(multiInstrument);
-
-    auto *sfRow = new QHBoxLayout;
-    sfRow->setSpacing(8);
-    m_soundFontEdit = new QLineEdit(m_generalSoundFont, this);
-    m_soundFontEdit->setPlaceholderText(
-        QStringLiteral("General MIDI .sf2 / .sf3 (leave empty for trumpet only)"));
-    auto *sfChoose = new QPushButton(QStringLiteral("Choose..."), this);
-    connect(sfChoose, &QPushButton::clicked, this, &SettingsDialog::chooseSoundFont);
-    sfRow->addWidget(m_soundFontEdit, 1);
-    sfRow->addWidget(sfChoose);
 
     auto *trackRow = new QHBoxLayout;
     trackRow->setSpacing(8);
@@ -329,8 +316,7 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     m_visualTrack->setCurrentIndex(trackPos);
     trackRow->addWidget(m_visualTrack, 1);
 
-    // Per-track instrument choice: the user can put any GM instrument on any
-    // track, or keep its recorded program / play it as trumpet.
+    // Per-track instrument choice: only the five bundled trumpet presets.
     auto *trackInstrumentsLabel = new QLabel(
         QStringLiteral("Track instruments (choose what each track sounds like)"), this);
     trackInstrumentsLabel->setStyleSheet(
@@ -342,11 +328,9 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
         if (info.noteCount <= 0) continue;
         auto *name = new QLabel(info.label(), this);
         auto *combo = new QComboBox(this);
-        combo->addItem(QStringLiteral("Original (recorded)"), -1);
-        combo->addItem(QStringLiteral("Trumpet"), -2);
-        for (int p = 0; p < 128; ++p)
-            combo->addItem(QStringLiteral("%1 - %2").arg(p).arg(gmInstrumentName(p)), p);
-        const int choice = m_trackInstruments.value(info.index, -1);
+        for (const TrumpetPresets::Preset &preset : TrumpetPresets::all())
+            combo->addItem(preset.name, preset.program);
+        const int choice = TrumpetPresets::normalize(m_trackInstruments.value(info.index, -1));
         const int choicePos = qMax(0, combo->findData(choice));
         combo->setCurrentIndex(choicePos);
         grid->addWidget(name, row, 0);
@@ -355,10 +339,8 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
         ++row;
     }
 
-    auto enableInstrumentControls = [this, sfChoose]() {
+    auto enableInstrumentControls = [this]() {
         const bool on = m_multiInstrument->isChecked();
-        m_soundFontEdit->setEnabled(on);
-        sfChoose->setEnabled(on);
         m_visualTrack->setEnabled(on);
         for (QComboBox *box : m_trackInstrumentBoxes) box->setEnabled(on);
     };
@@ -378,7 +360,6 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     connect(m_multiInstrument, &QCheckBox::toggled, this, [this]() { emit changed(); });
     connect(m_visualTrack, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this]() { emit changed(); });
-    connect(m_soundFontEdit, &QLineEdit::textChanged, this, [this]() { emit changed(); });
     for (QComboBox *box : m_trackInstrumentBoxes)
         connect(box, QOverload<int>::of(&QComboBox::currentIndexChanged),
                 this, [this]() { emit changed(); });
@@ -442,7 +423,6 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     instrumentsLayout->addWidget(instrumentTitle);
     instrumentsLayout->addWidget(instrumentSub);
     instrumentsLayout->addWidget(m_multiInstrument);
-    instrumentsLayout->addLayout(sfRow);
     instrumentsLayout->addLayout(trackRow);
     instrumentsLayout->addSpacing(8);
     instrumentsLayout->addWidget(trackInstrumentsLabel);
@@ -720,20 +700,4 @@ QMap<int, int> SettingsDialog::trackInstruments() const
         ++row;
     }
     return result;
-}
-
-void SettingsDialog::chooseSoundFont()
-{
-    const QString file = openFileDialog(
-        QStringLiteral("Choose a General MIDI soundfont"),
-        QFileInfo(m_generalSoundFont).absolutePath().isEmpty()
-            ? QStandardPaths::writableLocation(QStandardPaths::HomeLocation)
-            : QFileInfo(m_generalSoundFont).absolutePath(),
-        QStringLiteral("Soundfonts (*.sf2 *.sf3)"),
-        QStringLiteral("*.sf2 *.sf3|Soundfonts"));
-    if (file.isEmpty()) return;
-    m_generalSoundFont = file;
-    m_soundFontEdit->setText(file);
-    QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
-        .setValue(QStringLiteral("paths/soundfont"), QFileInfo(file).absolutePath());
 }

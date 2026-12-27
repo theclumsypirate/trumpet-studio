@@ -82,7 +82,6 @@ private:
     int m_sheetNameStyle = 0;
     int m_buttonMaterial = 1;
     SheetSong m_sheetSong;
-    QString m_generalSoundFont;
     int m_visualTrack = -1;
     QMap<int, int> m_trackInstruments;
     TrumpetAudio m_audio;

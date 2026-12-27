@@ -263,7 +263,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     {
         QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
         m_multiInstrument = settings.value(QStringLiteral("midi/multiInstrument"), false).toBool();
-        m_generalSoundFont = settings.value(QStringLiteral("midi/soundfont")).toString();
         m_visualTrack = settings.value(QStringLiteral("midi/visualTrack"), -1).toInt();
         const QStringList savedInstruments =
             settings.value(QStringLiteral("midi/trackInstruments")).toStringList();
@@ -573,7 +572,7 @@ void MainWindow::openSettings()
                           QPointF(settings.value(QStringLiteral("stage/backdropX"), 0.5).toDouble(),
                                   settings.value(QStringLiteral("stage/backdropY"), 0.5).toDouble()),
                           m_midi.tracks(), m_visualTrack, m_multiInstrument,
-                          m_generalSoundFont, m_trackInstruments, m_sheetMusic,
+                          m_trackInstruments, m_sheetMusic,
                           m_sheetOffsetX, m_sheetOffsetY, m_sheetZoom,
                           m_sheetTheme, m_sheetSong, m_sheetOverlay,
                           m_buttonMaterial, m_sheetNameStyle);
@@ -590,12 +589,10 @@ void MainWindow::openSettings()
 
         // Instrument / MIDI track choices.
         m_multiInstrument = dialog.multiInstrument();
-        m_generalSoundFont = dialog.generalSoundFont();
         m_visualTrack = dialog.visualTrack();
         m_trackInstruments = dialog.trackInstruments();
         applyInstrumentSettings();
         settings.setValue(QStringLiteral("midi/multiInstrument"), m_multiInstrument);
-        settings.setValue(QStringLiteral("midi/soundfont"), m_generalSoundFont);
         settings.setValue(QStringLiteral("midi/visualTrack"), m_visualTrack);
         QStringList instrumentEntries;
         for (auto it = m_trackInstruments.constBegin(); it != m_trackInstruments.constEnd(); ++it)
@@ -687,30 +684,6 @@ void MainWindow::applyInstrumentSettings()
     m_midi.setVisualTrack(m_visualTrack);
     m_midi.setTrackInstruments(m_trackInstruments);
     m_audio.setMultiInstrument(m_multiInstrument);
-    if (!m_multiInstrument) return;
-
-    // A GM font is needed for the non-trumpet tracks. If the user did not pick
-    // one, look for a system GM soundfont so the feature works out of the box.
-    QString font = m_generalSoundFont;
-    if (font.isEmpty() || !QFileInfo::exists(font)) {
-        const QStringList candidates{
-            QStringLiteral("/usr/share/sounds/sf2/FluidR3_GM.sf2"),
-            QStringLiteral("/usr/share/soundfonts/FluidR3_GM.sf2"),
-            QStringLiteral("/usr/share/sounds/sf2/TimGM6mb.sf2"),
-            QStringLiteral("/home/dani/Downloads/.venv-sheetsage/lib/python3.12/site-packages/pretty_midi/TimGM6mb.sf2"),
-            QStringLiteral("/home/dani/Documents/sra-korg-gui-linux-x64/assets/TimGM6mb.sf2"),
-        };
-        for (const QString &candidate : candidates) {
-            if (QFileInfo::exists(candidate)) { font = candidate; break; }
-        }
-    }
-    if (!font.isEmpty() && QFileInfo::exists(font)) {
-        // Remember the working font so Settings shows it and later runs reuse it.
-        m_generalSoundFont = font;
-        QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
-            .setValue(QStringLiteral("midi/soundfont"), font);
-        m_audio.loadGeneralSoundFont(font);
-    }
 }
 
 void MainWindow::exportVideo()
@@ -793,7 +766,6 @@ void MainWindow::exportVideo()
     options.sheetOffsetY = m_view->sheetOffsetY();
     options.sheetZoom = m_view->sheetZoom();
     options.multiInstrument = m_multiInstrument;
-    options.generalSoundFont = m_generalSoundFont;
     options.visualTrack = m_visualTrack;
     options.trackInstruments = m_trackInstruments;
     options.fingerings = m_fingerings;
