@@ -469,7 +469,7 @@ void GlView::setBackdrop(const QImage &image, float zoom, const QPointF &center)
     // is created in initializeGL when the widget first becomes visible.
     if (context() && context()->isValid() && !m_backdropImage.isNull()) {
         delete m_backdropTexture;
-        m_backdropTexture = new QOpenGLTexture(m_backdropImage.flipped(Qt::Vertical));
+        m_backdropTexture = new QOpenGLTexture(m_backdropImage.mirrored(false, true));
         m_backdropTexture->setWrapMode(QOpenGLTexture::ClampToEdge);
         m_backdropTexture->setMinificationFilter(QOpenGLTexture::Linear);
         m_backdropTexture->setMagnificationFilter(QOpenGLTexture::Linear);
@@ -658,7 +658,7 @@ void GlView::initializeGL()
     m_backdropQuad.allocate(quad, sizeof(quad));
 
     if (!m_backdropImage.isNull()) {
-        m_backdropTexture = new QOpenGLTexture(m_backdropImage.flipped(Qt::Vertical));
+        m_backdropTexture = new QOpenGLTexture(m_backdropImage.mirrored(false, true));
         m_backdropTexture->setWrapMode(QOpenGLTexture::ClampToEdge);
         m_backdropTexture->setMinificationFilter(QOpenGLTexture::Linear);
         m_backdropTexture->setMagnificationFilter(QOpenGLTexture::Linear);
@@ -667,7 +667,7 @@ void GlView::initializeGL()
     auto loadTexture = [](const char *file) -> QOpenGLTexture * {
         const QImage image(AppPaths::asset(file));
         if (image.isNull()) return nullptr;
-        auto *texture = new QOpenGLTexture(image.flipped(Qt::Vertical));
+        auto *texture = new QOpenGLTexture(image.mirrored(false, true));
         texture->setWrapMode(QOpenGLTexture::Repeat);
         texture->setMinificationFilter(QOpenGLTexture::Linear);
         texture->setMagnificationFilter(QOpenGLTexture::Linear);
@@ -729,7 +729,7 @@ void GlView::paintGL()
         m_sheetH = sh;
         const QImage frame = m_sheetRenderer.render(m_sheetTime)
                                  .convertToFormat(QImage::Format_RGBA8888)
-                                 .flipped(Qt::Vertical);
+                                 .mirrored(false, true);
         if (!m_sheetTexture || m_sheetTexture->width() != frame.width()
             || m_sheetTexture->height() != frame.height()) {
             delete m_sheetTexture;

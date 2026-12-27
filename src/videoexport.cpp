@@ -248,7 +248,7 @@ QVector<T> accessorData(const QJsonObject &accessor, const QJsonArray &views,
 
 unsigned uploadTexture(QOpenGLFunctions_3_3_Core *gl, const QImage &image, bool repeat)
 {
-    QImage img = image.convertToFormat(QImage::Format_RGBA8888).flipped(Qt::Vertical);
+    QImage img = image.convertToFormat(QImage::Format_RGBA8888).mirrored(false, true);
     unsigned tex = 0;
     gl->glGenTextures(1, &tex);
     gl->glBindTexture(GL_TEXTURE_2D, tex);
@@ -622,7 +622,7 @@ QImage VideoExporter::renderFrame(const Options &options, const int pressed[3], 
     if (options.sheetMusic && m_sheetRenderer) {
         const QImage frame = m_sheetRenderer->render(time)
                                  .convertToFormat(QImage::Format_RGBA8888)
-                                 .flipped(Qt::Vertical);
+                                 .mirrored(false, true);
         if (!m_sheetTexture) gl->glGenTextures(1, &m_sheetTexture);
         gl->glBindTexture(GL_TEXTURE_2D, m_sheetTexture);
         gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, frame.width(), frame.height(), 0,
@@ -725,7 +725,7 @@ QImage VideoExporter::renderFrame(const Options &options, const int pressed[3], 
     QImage image(m_w, m_h, QImage::Format_RGBA8888);
     gl->glReadPixels(0, 0, m_w, m_h, GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
     gl->glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    image = image.flipped(Qt::Vertical);
+    image = image.mirrored(false, true);
     return image.convertToFormat(QImage::Format_RGB888);
 }
 
