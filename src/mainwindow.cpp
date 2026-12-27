@@ -740,10 +740,13 @@ void MainWindow::exportVideo()
     layout->addWidget(new QLabel(QStringLiteral("Render the loaded MIDI to an MP4 video."), &dialog));
     layout->addWidget(new QLabel(QStringLiteral("Resolution"), &dialog));
     auto *resolution = new QComboBox(&dialog);
-    resolution->addItem(QStringLiteral("960 x 540"), QSize(960, 540));
-    resolution->addItem(QStringLiteral("1280 x 720"), QSize(1280, 720));
-    resolution->addItem(QStringLiteral("1920 x 1080"), QSize(1920, 1080));
-    resolution->addItem(QStringLiteral("854 x 480"), QSize(854, 480));
+    resolution->addItem(QStringLiteral("1280 x 720 (16:9)"), QSize(1280, 720));
+    resolution->addItem(QStringLiteral("1920 x 1080 (16:9)"), QSize(1920, 1080));
+    resolution->addItem(QStringLiteral("2560 x 1080 (21:9 ultrawide)"), QSize(2560, 1080));
+    resolution->addItem(QStringLiteral("3440 x 1440 (21:9 ultrawide)"), QSize(3440, 1440));
+    resolution->addItem(QStringLiteral("960 x 540 (16:9)"), QSize(960, 540));
+    resolution->addItem(QStringLiteral("854 x 480 (16:9)"), QSize(854, 480));
+    // Default to ultrawide so the exported stage is wider than 16:9.
     resolution->setCurrentIndex(2);
     layout->addWidget(resolution);
 
