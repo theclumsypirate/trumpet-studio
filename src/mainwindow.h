@@ -51,6 +51,7 @@ private:
     void applyNotation(bool international);
     void loadBackdrop();
     void applyInstrumentSettings();
+    bool loadMidiFile(const QString &file, bool autoplay);
     bool useDesktopDialog() const;
     QString dialogCommand() const;
     QString desktopDialog(bool save, const QString &title, const QString &start,

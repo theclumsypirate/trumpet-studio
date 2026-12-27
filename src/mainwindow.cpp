@@ -485,7 +485,12 @@ void MainWindow::openMidi()
     if (file.isEmpty()) return;
     QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
         .setValue(QStringLiteral("paths/midi"), QFileInfo(file).absolutePath());
-    if (!m_midi.load(file)) return;
+    loadMidiFile(file, true);
+}
+
+bool MainWindow::loadMidiFile(const QString &file, bool autoplay)
+{
+    if (file.isEmpty() || !m_midi.load(file)) return false;
     m_sheetSong = SheetSong::fromMidiFile(file);
     m_view->setSheetSong(m_sheetSong);
     m_view->setSheetTime(0.0);
@@ -509,8 +514,15 @@ void MainWindow::openMidi()
     m_playhead->setPosition(0.0);
     m_time->setText(QStringLiteral("0:00 / %1").arg(timeText(m_midi.duration())));
     m_transport->show();
-    m_midiButton->setText(QStringLiteral("Stop"));
-    m_midi.start();
+    if (autoplay) {
+        m_midiButton->setText(QStringLiteral("Stop"));
+        m_playButton->setText(QStringLiteral("❚❚"));
+        m_midi.start();
+    } else {
+        m_midiButton->setText(QStringLiteral("MIDI"));
+        m_playButton->setText(QStringLiteral("▶"));
+    }
+    return true;
 }
 
 void MainWindow::toggleRecording()
@@ -706,8 +718,17 @@ void MainWindow::loadBackdrop()
 {
     QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
     m_sheetMusic = settings.value(QStringLiteral("stage/sheetMusic"), true).toBool();
-    m_sheetOffsetX = settings.value(QStringLiteral("stage/sheetOffsetX"), -12.0).toFloat();
-    m_sheetOffsetY = settings.value(QStringLiteral("stage/sheetOffsetY"), -29.0).toFloat();
+    // Offsets are fractions of the view. Older builds could persist -1/-1
+    // (or the even larger legacy defaults), which pushed the whole score
+    // off-screen; treat those extreme values as the centered default.
+    auto readSheetOffset = [&settings](const char *key) {
+        const float value = settings.value(QString::fromLatin1(key), 0.0).toFloat();
+        return (value > -0.9f && value < 0.9f) ? value : 0.0f;
+    };
+    m_sheetOffsetX = readSheetOffset("stage/sheetOffsetX");
+    m_sheetOffsetY = readSheetOffset("stage/sheetOffsetY");
+    settings.setValue(QStringLiteral("stage/sheetOffsetX"), m_sheetOffsetX);
+    settings.setValue(QStringLiteral("stage/sheetOffsetY"), m_sheetOffsetY);
     m_sheetZoom = settings.value(QStringLiteral("stage/sheetZoom"), 1.41).toFloat();
     m_modelOffsetX = settings.value(QStringLiteral("stage/modelOffsetX"), 0.0).toFloat();
     m_modelOffsetY = settings.value(QStringLiteral("stage/modelOffsetY"), 0.0).toFloat();
