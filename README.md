@@ -9,6 +9,10 @@ A simple 3D trumpet app that lets you play, visualize fingerings, and follow she
 | :---: |
 | <img src="assets/trumpet_studio_prewiew.png" width="70%" style="border-radius: 8px;" alt="GUI Interface Preview"> |
 
+## Install it from here
+
+Grab the latest AppImage from [GitHub Releases](https://github.com/theclumsypirate/trumpet-studio/releases/latest)
+
 
 ### Features
 
