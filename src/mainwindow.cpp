@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "apppaths.h"
 #include "pianokeyboard.h"
 #include "settingsdialog.h"
 #include "sheetmusiceditor.h"
@@ -278,8 +279,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     connect(&m_midi, &MidiPlayer::positionChanged, this, &MainWindow::updateTime);
     connect(&m_midi, &MidiPlayer::finished, this, &MainWindow::midiFinished);
 
-    m_audio.initialize(QStringLiteral(SF2_PATH));
-    m_view->load(QStringLiteral(ASSET_DIR) + QStringLiteral("/trumpet.glb"));
+    m_audio.initialize(AppPaths::soundFont());
+    m_view->load(AppPaths::asset("trumpet.glb"));
     // Default sheet before a MIDI is loaded: one simple Do-Re-Mi bar.
     m_sheetSong = SheetSong::defaultScale();
     m_view->setSheetSong(m_sheetSong);
@@ -465,7 +466,7 @@ void MainWindow::openMidi()
                                 .value(QStringLiteral("paths/midi")).toString();
     const QString file = openFileDialog(
         QStringLiteral("Open MIDI"),
-        lastDir.isEmpty() ? QStringLiteral(ASSET_DIR) : lastDir,
+        lastDir.isEmpty() ? AppPaths::assetDir() : lastDir,
         QStringLiteral("MIDI files (*.mid *.midi)"),
         QStringLiteral("*.mid *.midi|MIDI files"));
     if (file.isEmpty()) return;
@@ -704,7 +705,7 @@ void MainWindow::loadBackdrop()
     m_view->setSheetOverlay(SheetOverlay(m_sheetOverlay));
     m_view->setSheetMusicEnabled(m_sheetMusic);
     QString path = settings.value(QStringLiteral("stage/backdrop")).toString();
-    if (path.isEmpty()) path = QStringLiteral(ASSET_DIR) + QStringLiteral("/oil.jpg");
+    if (path.isEmpty()) path = AppPaths::asset("oil.jpg");
     const QImage photo(path);
     if (photo.isNull()) return;
     m_view->setBackdrop(photo,
@@ -794,10 +795,10 @@ void MainWindow::exportVideo()
     if (out.isEmpty()) return;
 
     VideoExporter::Options options;
-    options.modelPath = QStringLiteral(ASSET_DIR) + QStringLiteral("/trumpet.glb");
+    options.modelPath = AppPaths::asset("trumpet.glb");
     options.midiPath = exportPath;
     options.outputPath = out;
-    options.soundFont = QStringLiteral(SF2_PATH);
+    options.soundFont = AppPaths::soundFont();
     options.width = size.width();
     options.height = size.height();
     options.brightness = m_view->brightness();

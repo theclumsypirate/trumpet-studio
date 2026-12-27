@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "apppaths.h"
 #include "fluent/fluent.h"
 #include "videoexport.h"
 
@@ -44,11 +45,11 @@ int main(int argc, char *argv[])
     if (argc == 3 && QString(argv[1]) == QStringLiteral("--export-test")) {
         QGuiApplication app(argc, argv);
         VideoExporter::Options options;
-        options.modelPath = QStringLiteral(ASSET_DIR) + QStringLiteral("/trumpet.glb");
+        options.modelPath = AppPaths::asset("trumpet.glb");
         options.midiPath = QString::fromLocal8Bit(argv[2]);
         options.outputPath = qEnvironmentVariable("TRUMPET_EXPORT_OUTPUT",
                                                   QStringLiteral("/tmp/trumpet_export_test.mp4"));
-        options.soundFont = QStringLiteral(SF2_PATH);
+        options.soundFont = AppPaths::soundFont();
         options.width = qEnvironmentVariableIntValue("TRUMPET_EXPORT_WIDTH") > 0
                             ? qEnvironmentVariableIntValue("TRUMPET_EXPORT_WIDTH") : 320;
         options.height = qEnvironmentVariableIntValue("TRUMPET_EXPORT_HEIGHT") > 0
@@ -94,7 +95,7 @@ int main(int argc, char *argv[])
     }
 
     QApplication app(argc, argv);
-    QApplication::setWindowIcon(QIcon(QString::fromLatin1(ASSET_DIR) + QStringLiteral("/trumpet_studio_icon.jpg")));
+    QApplication::setWindowIcon(QIcon(AppPaths::asset("trumpet_studio_icon.jpg")));
     Fluent::install(&app, true);
     Fluent::setAccent(QColor(0x8A, 0x8A, 0x8A));
 

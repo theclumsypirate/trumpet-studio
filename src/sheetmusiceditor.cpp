@@ -1,4 +1,5 @@
 #include "sheetmusiceditor.h"
+#include "apppaths.h"
 #include "glview.h"
 
 #include <QCheckBox>
@@ -194,7 +195,7 @@ SheetMusicEditor::SheetMusicEditor(const SheetSong &song, float offsetX,
     // 3D trumpet, so the arrangement can be judged in context.
     m_preview = new GlView(this);
     m_preview->setMinimumSize(480, 270);
-    m_preview->load(QStringLiteral(ASSET_DIR "/trumpet.glb"));
+    m_preview->load(AppPaths::asset("trumpet.glb"));
     if (!backdrop.isNull())
         m_preview->setBackdrop(backdrop, backdropZoom, backdropCenter);
     m_preview->setSheetSong(song);
@@ -251,8 +252,8 @@ SheetMusicEditor::SheetMusicEditor(const SheetSong &song, float offsetX,
     // Zoom out (-) / zoom in (+) buttons, next to the theme.
     auto *zoomOutButton = new QPushButton();
     auto *zoomInButton = new QPushButton();
-    const QIcon zoomOutIcon(QStringLiteral(ASSET_DIR "/zoom_out.svg"));
-    const QIcon zoomInIcon(QStringLiteral(ASSET_DIR "/zoom_in.svg"));
+    const QIcon zoomOutIcon(AppPaths::asset("zoom_out.svg"));
+    const QIcon zoomInIcon(AppPaths::asset("zoom_in.svg"));
     if (!zoomOutIcon.isNull()) {
         zoomOutButton->setIcon(zoomOutIcon);
         zoomOutButton->setIconSize(QSize(22, 22));
@@ -276,7 +277,7 @@ SheetMusicEditor::SheetMusicEditor(const SheetSong &song, float offsetX,
     moveTrumpet->setChecked(m_preview->modelDragMode());
     moveTrumpet->setToolTip(QStringLiteral(
         "Drag moves the trumpet model instead of the sheet music."));
-    const QIcon moveIcon(QStringLiteral(ASSET_DIR "/trumpet_icon.svg"));
+    const QIcon moveIcon(AppPaths::asset("trumpet_icon.svg"));
     if (!moveIcon.isNull()) {
         moveTrumpet->setIcon(moveIcon);
         moveTrumpet->setIconSize(QSize(22, 22));

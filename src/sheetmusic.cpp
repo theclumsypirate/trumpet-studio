@@ -1,4 +1,5 @@
 #include "sheetmusic.h"
+#include "apppaths.h"
 
 #include <QColor>
 #include <QFile>
@@ -220,11 +221,7 @@ FontSet &fonts()
     static FontSet f;
     if (!f.loaded) {
         f.loaded = true;
-#ifdef ASSET_DIR
-        const QString dir = QStringLiteral(ASSET_DIR);
-#else
-        const QString dir = QStringLiteral(".");
-#endif
+        const QString dir = AppPaths::assetDir();
         auto add = [&](const QString &file, const QString &fallback) -> QString {
             const int id = QFontDatabase::addApplicationFont(dir + QLatin1Char('/') + file);
             if (id >= 0) {

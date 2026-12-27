@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "apppaths.h"
 #include "backgroundeditor.h"
 #include "trumpetpresets.h"
 #include "sheetmusiceditor.h"
@@ -38,6 +39,7 @@ namespace {
 
 QString darkStyle()
 {
+    const QString checkIcon = AppPaths::asset("checkbox_check.png");
     return QStringLiteral(
         "QDialog, QWidget{background:#242424;color:#EDEDED;}"
         "QLabel{color:#B4B4B4;}"
@@ -55,7 +57,7 @@ QString darkStyle()
         "QCheckBox::indicator{width:18px;height:18px;border:1px solid #555555;"
         "border-radius:3px;background:#2E2E2E;}"
         "QCheckBox::indicator:checked{background:#8A8A8A;border-color:#AAAAAA;"
-        "image:url(" ASSET_DIR "/checkbox_check.png);}"
+        "image:url(%1);}"
         "QSlider::groove:horizontal{height:6px;background:#333333;border-radius:3px;}"
         "QSlider::sub-page:horizontal{background:#8A8A8A;border-radius:3px;}"
         "QSlider::handle:horizontal{width:16px;height:16px;margin:-5px 0;"
@@ -65,7 +67,8 @@ QString darkStyle()
         "QListWidget#settingsSidebar::item{color:#CFCFCF;padding:11px 12px;"
         "border-radius:6px;margin:2px 0;}"
         "QListWidget#settingsSidebar::item:hover{background:#2E2E2E;}"
-        "QListWidget#settingsSidebar::item:selected{background:#3D3D3D;color:#FFFFFF;}");
+        "QListWidget#settingsSidebar::item:selected{background:#3D3D3D;color:#FFFFFF;}")
+        .arg(checkIcon);
 }
 
 bool plasmaSession()

@@ -1,4 +1,5 @@
 #include "glview.h"
+#include "apppaths.h"
 
 #include <QFile>
 #include <QImage>
@@ -240,7 +241,7 @@ GlView::GlView(QWidget *parent) : QOpenGLWidget(parent)
     connect(m_zoomInButton, &QPushButton::clicked, this, [this]() { zoomBy(0.82f); });
     connect(m_zoomOutButton, &QPushButton::clicked, this, [this]() { zoomBy(1.22f); });
     m_sheetButton = makeZoomButton(QString(), QStringLiteral("Arrange sheet music"));
-    const QIcon sheetIcon(QStringLiteral(ASSET_DIR "/sheet_music_icon.svg"));
+    const QIcon sheetIcon(AppPaths::asset("sheet_music_icon.svg"));
     if (!sheetIcon.isNull()) {
         m_sheetButton->setIcon(sheetIcon);
         m_sheetButton->setIconSize(QSize(22, 22));
@@ -251,7 +252,7 @@ GlView::GlView(QWidget *parent) : QOpenGLWidget(parent)
     }
     connect(m_sheetButton, &QPushButton::clicked, this, &GlView::arrangeSheetRequested);
     m_fullscreenButton = makeZoomButton(QString(), QStringLiteral("Fullscreen viewer"));
-    const QIcon fullscreenIcon(QStringLiteral(ASSET_DIR "/fullscreen.svg"));
+    const QIcon fullscreenIcon(AppPaths::asset("fullscreen.svg"));
     if (!fullscreenIcon.isNull()) {
         m_fullscreenButton->setIcon(fullscreenIcon);
         m_fullscreenButton->setIconSize(QSize(20, 20));
@@ -664,8 +665,7 @@ void GlView::initializeGL()
     }
 
     auto loadTexture = [](const char *file) -> QOpenGLTexture * {
-        const QImage image(QStringLiteral(ASSET_DIR) + QStringLiteral("/") +
-                           QString::fromLatin1(file));
+        const QImage image(AppPaths::asset(file));
         if (image.isNull()) return nullptr;
         auto *texture = new QOpenGLTexture(image.flipped(Qt::Vertical));
         texture->setWrapMode(QOpenGLTexture::Repeat);

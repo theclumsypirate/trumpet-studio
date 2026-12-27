@@ -1,4 +1,5 @@
 #include "videoexport.h"
+#include "apppaths.h"
 #include "midiplayer.h"
 #include "trumpetpresets.h"
 
@@ -414,7 +415,7 @@ bool VideoExporter::initGL(const Options &options, QString *error)
         m_backdropTexture = uploadTexture(gl, options.backdrop, false);
 
     // Brass/silver textures for the instrument parts.
-    const QString assetDir = QStringLiteral(ASSET_DIR);
+    const QString assetDir = AppPaths::assetDir();
     m_textures.push_back(loadAssetTexture(gl, assetDir, "brass_texture.png"));           // 0 body
     if (!m_textures.back())
         m_textures.back() = loadAssetTexture(gl, assetDir, "high_res_trumpet_texture.png");
