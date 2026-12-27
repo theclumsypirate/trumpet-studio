@@ -725,7 +725,7 @@ void MainWindow::loadBackdrop()
     m_view->setSheetOverlay(SheetOverlay(m_sheetOverlay));
     m_view->setSheetMusicEnabled(m_sheetMusic);
     QString path = settings.value(QStringLiteral("stage/backdrop")).toString();
-    if (path.isEmpty()) path = AppPaths::asset("oil.jpg");
+    if (path.isEmpty()) path = AppPaths::asset("painting.jpg");
     const QImage photo(path);
     if (photo.isNull()) return;
     m_view->setBackdrop(photo,
