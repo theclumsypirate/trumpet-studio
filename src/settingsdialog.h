@@ -34,6 +34,7 @@ public:
                             const QVector<MidiPlayer::TrackInfo> &tracks = {},
                             int visualTrack = -1,
                             bool multiInstrument = false,
+                            int trumpetPreset = 0,
                             const QMap<int, int> &trackInstruments = {},
                             bool sheetMusic = false,
                             float sheetOffsetX = 0.0f,
@@ -68,6 +69,7 @@ public:
     // Instrument / MIDI track choices, applied live as the user edits them.
     int visualTrack() const;
     bool multiInstrument() const;
+    int trumpetPreset() const;
     QMap<int, int> trackInstruments() const;
 
 signals:
@@ -107,6 +109,7 @@ private:
     QComboBox *m_dialogBox = nullptr;
     QLineEdit *m_dialogCommandEdit = nullptr;
     QCheckBox *m_multiInstrument = nullptr;
+    QComboBox *m_trumpetPresetBox = nullptr;
     QComboBox *m_visualTrack = nullptr;
     QVector<QComboBox *> m_trackInstrumentBoxes;
 
@@ -114,6 +117,7 @@ private:
     float m_backdropZoom = 1.0f;
     QPointF m_backdropCenter{0.5, 0.5};
     QVector<MidiPlayer::TrackInfo> m_tracks;
+    int m_trumpetPreset = 0;
     QMap<int, int> m_trackInstruments;
     std::vector<Fingering> m_original;
 

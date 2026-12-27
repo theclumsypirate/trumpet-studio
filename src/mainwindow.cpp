@@ -3,6 +3,7 @@
 #include "settingsdialog.h"
 #include "sheetmusiceditor.h"
 #include "videoexport.h"
+#include "trumpetpresets.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -118,6 +119,30 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
     m_topBar = top;
     auto *topLayout = new QHBoxLayout(top);
     topLayout->setContentsMargins(0, 0, 0, 0);
+    // Sound picker at the far top-left: choose one of the bundled trumpets.
+    m_soundCombo = new QComboBox(top);
+    m_soundCombo->setToolTip(QStringLiteral("Select the trumpet sound"));
+    for (const TrumpetPresets::Preset &preset : TrumpetPresets::all())
+        m_soundCombo->addItem(preset.name, preset.program);
+    connect(m_soundCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int index) {
+                if (index < 0 || !m_soundCombo) return;
+                setTrumpetPreset(m_soundCombo->itemData(index).toInt());
+                // Quick picker applies to every track when per-track presets are on.
+                if (m_multiInstrument) {
+                    for (auto it = m_trackInstruments.begin();
+                         it != m_trackInstruments.end(); ++it)
+                        it.value() = m_trumpetPreset;
+                    m_midi.setTrackInstruments(m_trackInstruments);
+                    QStringList entries;
+                    for (auto it = m_trackInstruments.constBegin();
+                         it != m_trackInstruments.constEnd(); ++it)
+                        entries << QStringLiteral("%1:%2").arg(it.key()).arg(it.value());
+                    QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+                        .setValue(QStringLiteral("midi/trackInstruments"), entries);
+                }
+            });
+    topLayout->addWidget(m_soundCombo);
     topLayout->addStretch();
     // Recordings dropdown at the top (above everything).
     m_recordingsCombo = new QComboBox(top);
@@ -264,12 +289,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
         QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
         m_multiInstrument = settings.value(QStringLiteral("midi/multiInstrument"), false).toBool();
         m_visualTrack = settings.value(QStringLiteral("midi/visualTrack"), -1).toInt();
+        m_trumpetPreset = TrumpetPresets::normalize(
+            settings.value(QStringLiteral("midi/trumpetPreset"), 0).toInt());
         const QStringList savedInstruments =
             settings.value(QStringLiteral("midi/trackInstruments")).toStringList();
         for (const QString &entry : savedInstruments) {
             const QStringList parts = entry.split(QLatin1Char(':'));
             if (parts.size() == 2) m_trackInstruments.insert(parts[0].toInt(), parts[1].toInt());
         }
+        setTrumpetPreset(m_trumpetPreset);
         applyInstrumentSettings();
     }
     if (m_piano) m_piano->setActiveRow(0);
@@ -572,7 +600,7 @@ void MainWindow::openSettings()
                           QPointF(settings.value(QStringLiteral("stage/backdropX"), 0.5).toDouble(),
                                   settings.value(QStringLiteral("stage/backdropY"), 0.5).toDouble()),
                           m_midi.tracks(), m_visualTrack, m_multiInstrument,
-                          m_trackInstruments, m_sheetMusic,
+                          m_trumpetPreset, m_trackInstruments, m_sheetMusic,
                           m_sheetOffsetX, m_sheetOffsetY, m_sheetZoom,
                           m_sheetTheme, m_sheetSong, m_sheetOverlay,
                           m_buttonMaterial, m_sheetNameStyle);
@@ -591,6 +619,7 @@ void MainWindow::openSettings()
         m_multiInstrument = dialog.multiInstrument();
         m_visualTrack = dialog.visualTrack();
         m_trackInstruments = dialog.trackInstruments();
+        setTrumpetPreset(dialog.trumpetPreset());
         applyInstrumentSettings();
         settings.setValue(QStringLiteral("midi/multiInstrument"), m_multiInstrument);
         settings.setValue(QStringLiteral("midi/visualTrack"), m_visualTrack);
@@ -676,6 +705,19 @@ void MainWindow::loadBackdrop()
                         settings.value(QStringLiteral("stage/backdropZoom"), 1.0).toFloat(),
                         QPointF(settings.value(QStringLiteral("stage/backdropX"), 0.5).toDouble(),
                                 settings.value(QStringLiteral("stage/backdropY"), 0.5).toDouble()));
+}
+
+void MainWindow::setTrumpetPreset(int preset)
+{
+    m_trumpetPreset = TrumpetPresets::normalize(preset);
+    if (m_soundCombo) {
+        const QSignalBlocker blocker(m_soundCombo);
+        const int pos = m_soundCombo->findData(m_trumpetPreset);
+        if (pos >= 0) m_soundCombo->setCurrentIndex(pos);
+    }
+    m_audio.setTrumpetPreset(m_trumpetPreset);
+    QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
+        .setValue(QStringLiteral("midi/trumpetPreset"), m_trumpetPreset);
 }
 
 void MainWindow::applyInstrumentSettings()
@@ -766,6 +808,7 @@ void MainWindow::exportVideo()
     options.sheetOffsetY = m_view->sheetOffsetY();
     options.sheetZoom = m_view->sheetZoom();
     options.multiInstrument = m_multiInstrument;
+    options.trumpetPreset = m_trumpetPreset;
     options.visualTrack = m_visualTrack;
     options.trackInstruments = m_trackInstruments;
     options.fingerings = m_fingerings;

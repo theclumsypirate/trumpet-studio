@@ -773,7 +773,8 @@ bool VideoExporter::renderAudio(const Options &options,
         const int channel = options.multiInstrument
             ? TrumpetPresets::channelForTrack(n.track) : 0;
         const int preset = options.multiInstrument
-            ? TrumpetPresets::normalize(options.trackInstruments.value(n.track, -1)) : 0;
+            ? TrumpetPresets::normalize(options.trackInstruments.value(n.track, -1))
+            : TrumpetPresets::normalize(options.trumpetPreset);
         events.push_back({on, n.note, n.velocity, true, channel, preset});
         events.push_back({off, n.note, 0, false, channel, preset});
     }

@@ -79,7 +79,8 @@ bool TrumpetAudio::initialize(const QString &soundfont)
     m_trumpetFontId = g_sfLoad(m_synth, soundfont.toUtf8().constData(), 1);
     if (m_trumpetFontId < 0) return false;
     // The supplied soundfont's first preset is "Trumpet (Shupacabra)".
-    if (g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0, 0) < 0) return false;
+    if (g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0,
+                        unsigned(m_trumpetPreset)) < 0) return false;
 
     if (Pa_Initialize() != paNoError) return false;
     m_paInitialized = true;
@@ -101,7 +102,8 @@ void TrumpetAudio::hold(int midiNote)
     if (!m_ready || midiNote < 0) return;
     releaseNote();
     if (g_programSelect && m_trumpetFontId >= 0)
-        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0, 0);
+        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0,
+                        unsigned(m_trumpetPreset));
     g_noteOn(m_synth, 0, midiNote, 100);
     m_note = midiNote;
 }
@@ -117,11 +119,21 @@ void TrumpetAudio::playMidiNote(int midiNote, int velocity, int durationMs)
     if (m_muted) return;
     if (!m_ready || midiNote < 0) return;
     if (g_programSelect && m_trumpetFontId >= 0)
-        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0, 0);
+        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0,
+                        unsigned(m_trumpetPreset));
     g_noteOn(m_synth, 0, midiNote, qBound(1, velocity, 127));
     QTimer::singleShot(qBound(30, durationMs, 5000), this, [this, midiNote]() {
         if (g_noteOff) g_noteOff(m_synth, 0, midiNote);
     });
+}
+
+void TrumpetAudio::setTrumpetPreset(int preset)
+{
+    m_trumpetPreset = TrumpetPresets::normalize(preset);
+    if (m_ready && g_programSelect && m_trumpetFontId >= 0) {
+        g_programSelect(m_synth, 0, unsigned(m_trumpetFontId), 0,
+                        unsigned(m_trumpetPreset));
+    }
 }
 
 void TrumpetAudio::playTrumpetNote(int midiNote, int velocity, int durationMs,

@@ -46,6 +46,7 @@ protected:
 
 private:
     void applyValves(const Fingering &fingering);
+    void setTrumpetPreset(int preset);
     void refreshChart();
     void applyNotation(bool international);
     void loadBackdrop();
@@ -83,6 +84,7 @@ private:
     int m_buttonMaterial = 1;
     SheetSong m_sheetSong;
     int m_visualTrack = -1;
+    int m_trumpetPreset = 0;
     QMap<int, int> m_trackInstruments;
     TrumpetAudio m_audio;
     MidiPlayer m_midi;
@@ -93,6 +95,7 @@ private:
     QVector<RecordedEvent> m_recordedEvents;
     QElapsedTimer m_recordTimer;
     QVector<QString> m_recordings;
+    QComboBox *m_soundCombo = nullptr;
     QComboBox *m_recordingsCombo = nullptr;
     QTimer *m_recordPulseTimer = nullptr;
     QTimer *m_recordElapsedTimer = nullptr;

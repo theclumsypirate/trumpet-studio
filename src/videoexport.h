@@ -44,6 +44,7 @@ public:
         float sheetZoom = 1.0f;
         int sheetNameStyle = 0;
         bool multiInstrument = false;
+        int trumpetPreset = 0; // sound used when per-track presets are off
         int visualTrack = -1;
         QMap<int, int> trackInstruments;
         bool international = false; // note names under the score

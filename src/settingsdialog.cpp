@@ -104,6 +104,7 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
                                const QPointF &backdropCenter,
                                const QVector<MidiPlayer::TrackInfo> &tracks,
                                int visualTrack, bool multiInstrument,
+                               int trumpetPreset,
                                const QMap<int, int> &trackInstruments,
                                bool sheetMusic, float sheetOffsetX,
                                float sheetOffsetY, float sheetZoom,
@@ -112,7 +113,8 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
                                int sheetNameStyle)
     : QDialog(parent), m_original(current), m_backdropPath(backdropPath),
       m_backdropZoom(backdropZoom), m_backdropCenter(backdropCenter),
-      m_tracks(tracks), m_trackInstruments(trackInstruments), m_sheetOffsetX(sheetOffsetX),
+      m_tracks(tracks), m_trumpetPreset(TrumpetPresets::normalize(trumpetPreset)),
+      m_trackInstruments(trackInstruments), m_sheetOffsetX(sheetOffsetX),
       m_sheetOffsetY(sheetOffsetY), m_sheetZoom(sheetZoom),
       m_sheetTheme(sheetTheme), m_sheetOverlay(sheetOverlay),
       m_buttonMaterial(buttonMaterial), m_sheetNameStyle(sheetNameStyle),
@@ -301,6 +303,18 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
                        "The trumpet track still drives the model on screen."), this);
     instrumentSub->setWordWrap(true);
 
+    auto *presetRow = new QHBoxLayout;
+    presetRow->setSpacing(8);
+    presetRow->addWidget(new QLabel(QStringLiteral("Trumpet sound"), this));
+    m_trumpetPresetBox = new QComboBox(this);
+    m_trumpetPresetBox->setToolTip(
+        QStringLiteral("Sound used for all tracks unless per-track presets are on"));
+    for (const TrumpetPresets::Preset &preset : TrumpetPresets::all())
+        m_trumpetPresetBox->addItem(preset.name, preset.program);
+    m_trumpetPresetBox->setCurrentIndex(
+        qMax(0, m_trumpetPresetBox->findData(m_trumpetPreset)));
+    presetRow->addWidget(m_trumpetPresetBox, 1);
+
     m_multiInstrument = new QCheckBox(
         QStringLiteral("Use a separate trumpet preset for each track"), this);
     m_multiInstrument->setChecked(multiInstrument);
@@ -358,6 +372,8 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     connect(m_buttonMaterialBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this]() { emit changed(); });
     connect(m_multiInstrument, &QCheckBox::toggled, this, [this]() { emit changed(); });
+    connect(m_trumpetPresetBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this]() { emit changed(); });
     connect(m_visualTrack, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this]() { emit changed(); });
     for (QComboBox *box : m_trackInstrumentBoxes)
@@ -422,6 +438,7 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     auto *instrumentsLayout = qobject_cast<QVBoxLayout *>(instrumentsPage->layout());
     instrumentsLayout->addWidget(instrumentTitle);
     instrumentsLayout->addWidget(instrumentSub);
+    instrumentsLayout->addLayout(presetRow);
     instrumentsLayout->addWidget(m_multiInstrument);
     instrumentsLayout->addLayout(trackRow);
     instrumentsLayout->addSpacing(8);
@@ -687,6 +704,12 @@ int SettingsDialog::visualTrack() const
 bool SettingsDialog::multiInstrument() const
 {
     return m_multiInstrument && m_multiInstrument->isChecked();
+}
+
+int SettingsDialog::trumpetPreset() const
+{
+    return TrumpetPresets::normalize(
+        m_trumpetPresetBox ? m_trumpetPresetBox->currentData().toInt() : m_trumpetPreset);
 }
 
 QMap<int, int> SettingsDialog::trackInstruments() const

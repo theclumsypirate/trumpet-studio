@@ -24,6 +24,9 @@ public:
     void play(int midiNote, int durationMs = 700);
     void hold(int midiNote);
     void playMidiNote(int midiNote, int velocity, int durationMs);
+    // Sound selected in the top-left picker / Settings (channel 0 default).
+    void setTrumpetPreset(int preset);
+    int trumpetPreset() const { return m_trumpetPreset; }
     // Play a note with one of the bundled trumpet presets on a track channel.
     void playTrumpetNote(int midiNote, int velocity, int durationMs,
                          int channel, int preset);
@@ -45,6 +48,7 @@ private:
     PaStream *m_stream = nullptr;
     int m_note = -1;
     int m_trumpetFontId = -1;
+    int m_trumpetPreset = 0;
     bool m_multiInstrument = false;
     bool m_muted = false;
     bool m_ready = false;
