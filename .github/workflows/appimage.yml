@@ -2,6 +2,12 @@ name: Build AppImage
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version for the AppImage filename, e.g. v1.0.1 (leave empty for TrumpetStudio-x86_64.AppImage)'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   build-appimage:
@@ -11,6 +17,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Resolve AppImage name
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -e
+          VERSION="$(printf '%s' "$INPUT_VERSION" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          # Keep only filename-safe characters.
+          VERSION="$(printf '%s' "$VERSION" | tr -cd 'A-Za-z0-9._-')"
+          if [ -n "$VERSION" ]; then
+            APPIMAGE_NAME="TrumpetStudio-${VERSION}-x86_64.AppImage"
+          else
+            APPIMAGE_NAME="TrumpetStudio-x86_64.AppImage"
+          fi
+          echo "APPIMAGE_NAME=$APPIMAGE_NAME" >> "$GITHUB_ENV"
+          echo "AppImage name: $APPIMAGE_NAME"
 
       - name: Install build dependencies
         run: |
@@ -162,8 +184,8 @@ jobs:
           set -e
           export APPIMAGE_EXTRACT_AND_RUN=1
           ARCH=x86_64 ./appimagetool-x86_64.AppImage \
-            TrumpetStudio.AppDir TrumpetStudio-x86_64.AppImage
-          chmod +x TrumpetStudio-x86_64.AppImage
+            TrumpetStudio.AppDir "$APPIMAGE_NAME"
+          chmod +x "$APPIMAGE_NAME"
 
       - name: Smoke test AppImage
         run: |
@@ -171,13 +193,13 @@ jobs:
           # --midi-info does not need a display or audio device; it verifies
           # AppRun, bundled Qt libraries and the bundled runtime can start.
           APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen \
-            ./TrumpetStudio-x86_64.AppImage --midi-info assets/demo.mid | head -10
+            ./"$APPIMAGE_NAME" --midi-info assets/demo.mid | head -10
 
       - name: Compress
-        run: gzip -9 TrumpetStudio-x86_64.AppImage
+        run: gzip -9 "$APPIMAGE_NAME"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TrumpetStudio-AppImage
-          path: TrumpetStudio-x86_64.AppImage.gz
+          name: ${{ env.APPIMAGE_NAME }}
+          path: ${{ env.APPIMAGE_NAME }}.gz
