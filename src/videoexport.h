@@ -48,6 +48,7 @@ public:
         int visualTrack = -1;
         QMap<int, int> trackInstruments;
         bool international = false; // note names under the score
+        bool showNoteNames = true; // solfege / note-name labels under the score
         // Same fingering chart as the live app, used to drive the valves.
         std::vector<Fingering> fingerings;
         // Camera from the live window, so export matches the on-screen view.

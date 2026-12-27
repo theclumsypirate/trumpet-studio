@@ -801,6 +801,7 @@ void MainWindow::exportVideo()
     options.modelOffsetX = m_view->modelOffsetX();
     options.modelOffsetY = m_view->modelOffsetY();
     options.international = m_international;
+    options.showNoteNames = m_view->sheetNoteNamesVisible();
 
     std::atomic<bool> cancelled{false};
     std::atomic<int> renderProgress{0};

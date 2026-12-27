@@ -66,6 +66,9 @@ int main(int argc, char *argv[])
         options.pitch = qEnvironmentVariable("TRUMPET_EXPORT_PITCH", QStringLiteral("18")).toFloat();
         options.distance = qEnvironmentVariable("TRUMPET_EXPORT_DISTANCE", QStringLiteral("0")).toFloat();
         options.international = qEnvironmentVariableIntValue("TRUMPET_EXPORT_INTERNATIONAL") != 0;
+        options.showNoteNames = qEnvironmentVariableIsSet("TRUMPET_EXPORT_SHOW_NOTE_NAMES")
+            ? qEnvironmentVariableIntValue("TRUMPET_EXPORT_SHOW_NOTE_NAMES") != 0
+            : settings.value(QStringLiteral("stage/showNoteNames"), true).toBool();
         options.buttonMaterial = qEnvironmentVariableIsSet("TRUMPET_EXPORT_BUTTON_MATERIAL")
             ? qEnvironmentVariableIntValue("TRUMPET_EXPORT_BUTTON_MATERIAL")
             : settings.value(QStringLiteral("look/buttonMaterial"), 1).toInt();

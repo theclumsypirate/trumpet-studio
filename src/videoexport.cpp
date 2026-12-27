@@ -859,6 +859,7 @@ bool VideoExporter::render(const Options &options, std::atomic<bool> *cancelled,
         m_sheetRenderer = std::make_unique<SheetMusicRenderer>();
         m_sheetRenderer->setSong(SheetSong::fromMidiFile(options.midiPath));
         m_sheetRenderer->setNoteNotation(options.international);
+        m_sheetRenderer->setShowNoteNames(options.showNoteNames);
         m_sheetRenderer->setNoteNameStyle(options.sheetNameStyle);
         m_sheetRenderer->setOverlay(static_cast<SheetOverlay>(options.sheetOverlay));
         m_sheetRenderer->setTheme(options.sheetTheme);
