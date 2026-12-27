@@ -88,6 +88,11 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           export PATH="$PWD:$PATH"
 
+          # FluidSynth is loaded at runtime through QLibrary, so linuxdeploy
+          # cannot discover it by scanning the executable's DT_NEEDED entries.
+          FLUIDSYNTH_LIB="$(ldconfig -p | awk '/libfluidsynth\.so\.3 \(/{print $NF; exit}')"
+          test -n "$FLUIDSYNTH_LIB"
+
           # Bundles the binary, all non-system shared libraries (Qt6, PortAudio,
           # FluidSynth, ALSA/X11/xkb dependencies) and the Qt plugins
           # (xcb + Wayland platforms, image formats, SVG icons, icon engines).
@@ -95,6 +100,7 @@ jobs:
             --executable build/trumpet-studio \
             --desktop-file "$APPDIR/usr/share/applications/trumpet-studio.desktop" \
             --icon-file "$APPDIR/trumpet-studio.png" \
+            --library "$FLUIDSYNTH_LIB" \
             --plugin qt
 
           # Runtime data next to the binary: usr/bin -> ../share/trumpet-studio.
