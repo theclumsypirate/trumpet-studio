@@ -259,7 +259,12 @@ void MidiPlayer::stop()
 double MidiPlayer::duration() const
 {
     if (m_events.empty()) return 0.0;
-    return m_events.back().seconds + 1.0;
+    // Cover held / sustained notes: use the latest note end, not the last
+    // note start, so long notes are not cut off in playback or export.
+    double lastEnd = 0.0;
+    for (const Event &event : m_events)
+        lastEnd = qMax(lastEnd, event.seconds + event.durationMs / 1000.0);
+    return lastEnd + 1.0;
 }
 
 double MidiPlayer::position() const
@@ -316,7 +321,7 @@ void MidiPlayer::tick()
         if (trumpetTrack < 0 || event.track == trumpetTrack)
             emit notePlayed(event.note);
     }
-    if (m_index >= m_events.size()) {
+    if (m_index >= m_events.size() && elapsed >= duration()) {
         m_offset = duration();
         stop();
     }

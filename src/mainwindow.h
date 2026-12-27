@@ -92,8 +92,9 @@ private:
     std::vector<Fingering> m_fingerings;
     bool m_recording = false;
     std::vector<int> m_recordedNotes;
-    struct RecordedEvent { int midi; int timeMs; };
+    struct RecordedEvent { int midi; int timeMs; bool on; };
     QVector<RecordedEvent> m_recordedEvents;
+    int m_recordedHeldMidi = -1;
     QElapsedTimer m_recordTimer;
     QVector<QString> m_recordings;
     QComboBox *m_soundCombo = nullptr;

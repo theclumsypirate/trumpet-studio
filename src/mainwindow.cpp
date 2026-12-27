@@ -266,12 +266,25 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_midi(&m_audio)
             if (m_piano) m_piano->setActiveRow(match);
         }
         if (m_recording) {
-            RecordedEvent ev; ev.midi = midi; ev.timeMs = int(m_recordTimer.elapsed());
-            m_recordedEvents.push_back(ev);
+            const int now = int(m_recordTimer.elapsed());
+            // A new key press while one is still held implicitly releases it.
+            if (m_recordedHeldMidi >= 0)
+                m_recordedEvents.push_back({m_recordedHeldMidi, now, false});
+            m_recordedEvents.push_back({midi, now, true});
+            m_recordedHeldMidi = midi;
         }
         m_audio.hold(midi);
     });
-    connect(m_piano, &PianoKeyboard::keyReleased, this, [this]() { m_audio.stop(); });
+    connect(m_piano, &PianoKeyboard::keyReleased, this, [this]() {
+        // Remember when the key is released so held notes keep their real
+        // length in the saved recording and in exported videos.
+        if (m_recording && m_recordedHeldMidi >= 0) {
+            m_recordedEvents.push_back(
+                {m_recordedHeldMidi, int(m_recordTimer.elapsed()), false});
+            m_recordedHeldMidi = -1;
+        }
+        m_audio.stop();
+    });
     applyNotation(m_international);
     refreshChart();
 
@@ -507,6 +520,7 @@ void MainWindow::toggleRecording()
     if (m_recording) {
         m_recordedNotes.clear();
         m_recordedEvents.clear();
+        m_recordedHeldMidi = -1;
         m_recordTimer.start();
         m_recordPulseState = false;
         if (m_recordButton) {
@@ -522,6 +536,12 @@ void MainWindow::toggleRecording()
         if (m_recordButton) {
             m_recordButton->setAlert(false);
             m_recordButton->setText(QStringLiteral("Record"));
+        }
+        // Close a note that is still held when recording stops.
+        if (m_recordedHeldMidi >= 0) {
+            m_recordedEvents.push_back(
+                {m_recordedHeldMidi, int(m_recordTimer.elapsed()), false});
+            m_recordedHeldMidi = -1;
         }
         saveRecording();
     }
@@ -773,6 +793,12 @@ void MainWindow::exportVideo()
     // Default to ultrawide so the exported stage is wider than 16:9.
     resolution->setCurrentIndex(2);
     layout->addWidget(resolution);
+    layout->addWidget(new QLabel(QStringLiteral("Frame rate"), &dialog));
+    auto *frameRate = new QComboBox(&dialog);
+    frameRate->addItem(QStringLiteral("30 fps (smooth, default)"), 30);
+    frameRate->addItem(QStringLiteral("60 fps (very smooth)"), 60);
+    frameRate->addItem(QStringLiteral("24 fps (cinematic)"), 24);
+    layout->addWidget(frameRate);
 
     auto *buttons = new QHBoxLayout;
     buttons->addStretch(1);
@@ -801,6 +827,7 @@ void MainWindow::exportVideo()
     options.soundFont = AppPaths::soundFont();
     options.width = size.width();
     options.height = size.height();
+    options.fps = qBound(1, frameRate->currentData().toInt(), 120);
     options.brightness = m_view->brightness();
     options.gloss = m_view->gloss();
     options.buttonMaterial = m_view->buttonMaterial();
@@ -962,19 +989,43 @@ void MainWindow::saveRecording()
     QDir dir(QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
     if (!dir.exists()) dir.mkpath(QStringLiteral("."));
     const QString path = dir.filePath(QStringLiteral("recording_%1.mid").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_hhmmss"))));
-    // Build a minimal type-0 MIDI file.
-    // Collect note on/off events sorted by time.
+    // Build a minimal type-0 MIDI file. Note-on/note-off pairs keep the
+    // durations captured while recording, so held notes stay held.
     struct Ev { int time; int status; int note; int vel; };
     QVector<Ev> events;
     // tempo: 120 bpm => 500000 us/qn; division 480
-    const int ticksPerMs = 480 * 1000 / 60000; // ms->ticks at 120bpm (approx)
-    // Better: 480 ticks per quarter, 120 bpm => 1 tick = 60000/(120*480) ms = 1.0417 ms
+    QMap<int, int> openTicks;
+    int lastTick = 0;
+    auto addPair = [&](int startTick, int endTick, int midi) {
+        if (endTick <= startTick) endTick = startTick + 1;
+        events.push_back({startTick, 0x90, midi, 100});
+        events.push_back({endTick, 0x80, midi, 0});
+    };
     for (const RecordedEvent &e : m_recordedEvents) {
-        int t = e.timeMs * 480 / 500; // approx
-        events.push_back({t, 0x90, e.midi, 100});
-        events.push_back({t + 480 / 2, 0x80, e.midi, 0}); // note off after 240ms-ish
+        const int t = qMax(0, e.timeMs) * 480 / 500;
+        lastTick = qMax(lastTick, t);
+        if (e.on) {
+            const auto it = openTicks.constFind(e.midi);
+            if (it != openTicks.constEnd()) {
+                addPair(it.value(), t, e.midi);
+                openTicks.remove(e.midi);
+            }
+            openTicks.insert(e.midi, t);
+        } else {
+            const auto it = openTicks.constFind(e.midi);
+            if (it != openTicks.constEnd()) {
+                addPair(it.value(), t, e.midi);
+                openTicks.remove(e.midi);
+            }
+        }
     }
-    std::sort(events.begin(), events.end(), [](const Ev&a,const Ev&b){ return a.time < b.time; });
+    for (auto it = openTicks.constBegin(); it != openTicks.constEnd(); ++it)
+        addPair(it.value(), qMax(lastTick, it.value() + 1), it.key());
+    std::sort(events.begin(), events.end(), [](const Ev &a, const Ev &b) {
+        if (a.time != b.time) return a.time < b.time;
+        // Note-offs first so a repeated note does not cut off its new attack.
+        return a.status < b.status;
+    });
 
     // Write file
     QFile f(path);

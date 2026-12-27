@@ -29,7 +29,7 @@ public:
         QString soundFont;
         int width = 1280;
         int height = 720;
-        int fps = 20;
+        int fps = 30; // smooth default; the export dialog offers 30/60/24
         std::atomic<int> *progress = nullptr; // 0..100, polled by the UI
         float brightness = 1.0f;
         float gloss = 0.65f; // trumpet body glossiness (0 matte .. 1 glossy)

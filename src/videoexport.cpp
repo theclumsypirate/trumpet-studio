@@ -886,7 +886,8 @@ bool VideoExporter::render(const Options &options, std::atomic<bool> *cancelled,
 
     // Pipe raw RGB frames into ffmpeg; mux with the rendered WAV.
     const int fps = qMax(1, options.fps);
-    const long long frames = (long long)(duration * fps);
+    // Round up so the last fraction of a held/final note is never dropped.
+    const long long frames = (long long)std::ceil(duration * fps);
     QProcess ffmpeg;
     QStringList args;
     args << QStringLiteral("-y")
