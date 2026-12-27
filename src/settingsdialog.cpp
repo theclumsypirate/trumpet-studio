@@ -19,6 +19,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
 #include <QSettings>
 #include <QSlider>
@@ -81,6 +82,37 @@ bool plasmaSession()
 QString kdialogTool()
 {
     return QStandardPaths::findExecutable(QStringLiteral("kdialog"));
+}
+
+// Host desktop dialogs (kdialog, custom commands) must not inherit the
+// AppImage's bundled libraries/plugins: kdialog would load a mismatched Qt and
+// abort instead of showing a window. Strip AppDir paths from the child env.
+QProcessEnvironment externalDialogEnvironment()
+{
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    const QString appDir = qEnvironmentVariable("APPDIR");
+    if (appDir.isEmpty()) return env;
+
+    auto stripAppDirEntries = [&](const QString &key) {
+        if (!env.contains(key)) return;
+        QStringList kept;
+        const QStringList entries = env.value(key).split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        for (const QString &entry : entries) {
+            if (entry == appDir || entry.startsWith(appDir + QLatin1Char('/'))) continue;
+            kept << entry;
+        }
+        if (kept.isEmpty()) env.remove(key);
+        else env.insert(key, kept.join(QLatin1Char(':')));
+    };
+    stripAppDirEntries(QStringLiteral("LD_LIBRARY_PATH"));
+    stripAppDirEntries(QStringLiteral("QT_PLUGIN_PATH"));
+    stripAppDirEntries(QStringLiteral("QML2_IMPORT_PATH"));
+    stripAppDirEntries(QStringLiteral("QML_IMPORT_PATH"));
+    stripAppDirEntries(QStringLiteral("XDG_DATA_DIRS"));
+    const QString platformPlugin = env.value(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"));
+    if (platformPlugin == appDir || platformPlugin.startsWith(appDir + QLatin1Char('/')))
+        env.remove(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"));
+    return env;
 }
 
 // Single quotes keep the shell out of the value; escape the quote itself.
@@ -530,11 +562,17 @@ std::vector<Fingering> SettingsDialog::fingerings() const
 
 bool SettingsDialog::useDesktopDialog() const
 {
-    const QString selected = QSettings(QStringLiteral("Trumpet"), QStringLiteral("Studio"))
-                                 .value(QStringLiteral("dialogs/tool"), QStringLiteral("auto")).toString();
+    QSettings settings(QStringLiteral("Trumpet"), QStringLiteral("Studio"));
+    QString selected = settings.value(QStringLiteral("dialogs/tool"), QStringLiteral("auto")).toString();
+    // Self-heal a stale "kdialog" selection on machines without kdialog, so
+    // picking a picture always opens a dialog instead of doing nothing.
+    if ((selected == QStringLiteral("kdialog") || selected == QStringLiteral("auto"))
+        && kdialogTool().isEmpty()) {
+        selected = QStringLiteral("builtin");
+        settings.setValue(QStringLiteral("dialogs/tool"), selected);
+    }
     if (selected == QStringLiteral("builtin")) return false;
     if (selected == QStringLiteral("custom")) return !dialogCommand().isEmpty();
-    if (kdialogTool().isEmpty()) return false;
     return selected == QStringLiteral("kdialog") || plasmaSession();
 }
 
@@ -577,6 +615,7 @@ QString SettingsDialog::desktopDialog(bool save, const QString &title, const QSt
              << folder << patterns;
     }
     QProcess p;
+    p.setProcessEnvironment(externalDialogEnvironment());
     QEventLoop loop;
     QObject::connect(&p, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
                      &loop, &QEventLoop::quit);
@@ -584,11 +623,13 @@ QString SettingsDialog::desktopDialog(bool save, const QString &title, const QSt
     if (!p.waitForStarted(3000)) return QString();
     *handled = true;
     loop.exec();
-    if (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 127) {
+    // A crashed or missing kdialog did not show anything; let the caller fall
+    // back to the built-in Qt dialog instead of silently returning nothing.
+    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() == 127) {
         *handled = false;
         return QString();
     }
-    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) return QString();
+    if (p.exitCode() != 0) return QString();
     const QStringList lines = QString::fromLocal8Bit(p.readAllStandardOutput())
                                   .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     for (const QString &line : lines) {
