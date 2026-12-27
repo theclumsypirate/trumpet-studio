@@ -69,6 +69,7 @@ private:
     Fluent::PushButton *m_recordButton = nullptr;
     QWidget *m_transport = nullptr;
     float m_brightness = 1.0f;
+    float m_gloss = 0.65f;
     bool m_international = true;
     bool m_multiInstrument = false;
     bool m_sheetMusic = false;

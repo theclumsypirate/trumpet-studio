@@ -32,6 +32,7 @@ public:
         int fps = 20;
         std::atomic<int> *progress = nullptr; // 0..100, polled by the UI
         float brightness = 1.0f;
+        float gloss = 0.65f; // trumpet body glossiness (0 matte .. 1 glossy)
         int buttonMaterial = 1; // see GlView::setButtonMaterial
         QImage backdrop;
         float backdropZoom = 1.0f;
@@ -113,6 +114,6 @@ private:
     std::unique_ptr<SheetMusicRenderer> m_sheetRenderer;
 
     int m_posLoc = -1, m_normalLoc = -1, m_projectionLoc = -1, m_modelViewLoc = -1;
-    int m_textureLoc = -1, m_brightnessLoc = -1, m_gemLoc = -1;
+    int m_textureLoc = -1, m_brightnessLoc = -1, m_glossLoc = -1, m_gemLoc = -1;
     int m_gemTexLoc = -1, m_gemRoughLoc = -1, m_envMapLoc = -1, m_hasEnvLoc = -1;
 };

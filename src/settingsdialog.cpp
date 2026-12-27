@@ -110,7 +110,7 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
                                float sheetOffsetY, float sheetZoom,
                                const QString &sheetTheme, const SheetSong &sheetSong,
                                int sheetOverlay, int buttonMaterial,
-                               int sheetNameStyle)
+                               int sheetNameStyle, float gloss)
     : QDialog(parent), m_original(current), m_backdropPath(backdropPath),
       m_backdropZoom(backdropZoom), m_backdropCenter(backdropCenter),
       m_tracks(tracks), m_trumpetPreset(TrumpetPresets::normalize(trumpetPreset)),
@@ -160,6 +160,14 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     m_brightness->setRange(50, 180);
     m_brightness->setValue(int(qBound(0.5f, brightness, 1.8f) * 100.0f));
     auto *brightnessLabel = new QLabel(QStringLiteral("Texture brightness"), this);
+
+    m_gloss = new QSlider(Qt::Horizontal, this);
+    m_gloss->setRange(0, 100);
+    m_gloss->setValue(int(qBound(0.0f, gloss, 1.0f) * 100.0f));
+    auto *glossLabel = new QLabel(QStringLiteral("Trumpet glossiness"), this);
+    m_gloss->setToolTip(QStringLiteral(
+        "0 = matte, 100 = highly reflective. Adds glossy highlights and reflections "
+        "to the 3D trumpet model; video export uses the same value."));
 
     auto *buttonMatLabel = new QLabel(
         QStringLiteral("Finger button texture (top surface of the piston buttons)"), this);
@@ -369,6 +377,7 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     }
     connect(m_notation, &QCheckBox::toggled, this, [this]() { emit changed(); });
     connect(m_brightness, &QSlider::valueChanged, this, [this]() { emit changed(); });
+    connect(m_gloss, &QSlider::valueChanged, this, [this]() { emit changed(); });
     connect(m_buttonMaterialBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this]() { emit changed(); });
     connect(m_multiInstrument, &QCheckBox::toggled, this, [this]() { emit changed(); });
@@ -410,6 +419,8 @@ SettingsDialog::SettingsDialog(const std::vector<Fingering> &current, QWidget *p
     notesLayout->addWidget(m_notation);
     notesLayout->addWidget(brightnessLabel);
     notesLayout->addWidget(m_brightness);
+    notesLayout->addWidget(glossLabel);
+    notesLayout->addWidget(m_gloss);
     notesLayout->addSpacing(6);
     notesLayout->addWidget(buttonMatLabel);
     notesLayout->addWidget(m_buttonMaterialBox);
@@ -484,6 +495,11 @@ bool SettingsDialog::useInternational() const
 float SettingsDialog::brightness() const
 {
     return m_brightness ? float(m_brightness->value()) / 100.0f : 1.0f;
+}
+
+float SettingsDialog::gloss() const
+{
+    return m_gloss ? float(m_gloss->value()) / 100.0f : 0.65f;
 }
 
 std::vector<Fingering> SettingsDialog::fingerings() const

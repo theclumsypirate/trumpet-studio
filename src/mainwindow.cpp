@@ -603,11 +603,14 @@ void MainWindow::openSettings()
                           m_trumpetPreset, m_trackInstruments, m_sheetMusic,
                           m_sheetOffsetX, m_sheetOffsetY, m_sheetZoom,
                           m_sheetTheme, m_sheetSong, m_sheetOverlay,
-                          m_buttonMaterial, m_sheetNameStyle);
+                          m_buttonMaterial, m_sheetNameStyle, m_gloss);
 
     auto apply = [&]() {
         m_brightness = dialog.brightness();
         m_view->setBrightness(m_brightness);
+        m_gloss = dialog.gloss();
+        m_view->setGloss(m_gloss);
+        settings.setValue(QStringLiteral("look/gloss"), m_gloss);
         m_buttonMaterial = dialog.buttonMaterial();
         m_view->setButtonMaterial(m_buttonMaterial);
         settings.setValue(QStringLiteral("look/buttonMaterial"), m_buttonMaterial);
@@ -688,7 +691,10 @@ void MainWindow::loadBackdrop()
     m_sheetOverlay = settings.value(QStringLiteral("stage/sheetOverlay"), 1).toInt();
     m_sheetNameStyle = settings.value(QStringLiteral("stage/sheetNameStyle"), 0).toInt();
     m_buttonMaterial = settings.value(QStringLiteral("look/buttonMaterial"), 1).toInt();
+    m_gloss = qBound(0.0f,
+                     settings.value(QStringLiteral("look/gloss"), 0.65).toFloat(), 1.0f);
     m_view->setButtonMaterial(m_buttonMaterial);
+    m_view->setGloss(m_gloss);
     m_view->setSheetNameStyle(m_sheetNameStyle);
     m_view->setSheetTheme(m_sheetTheme);
     m_view->setSheetOffset(m_sheetOffsetX, m_sheetOffsetY);
@@ -794,6 +800,7 @@ void MainWindow::exportVideo()
     options.width = size.width();
     options.height = size.height();
     options.brightness = m_view->brightness();
+    options.gloss = m_view->gloss();
     options.buttonMaterial = m_view->buttonMaterial();
     // Take the stage straight from the live view so the exported video keeps
     // the background, its crop/zoom and the camera exactly as displayed.

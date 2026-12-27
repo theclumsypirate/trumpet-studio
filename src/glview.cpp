@@ -94,6 +94,7 @@ const char *kFragmentShader =
     "uniform sampler2D uEnvMap;\n"
     "uniform float uHasEnv;\n"
     "uniform float uBrightness;\n"
+    "uniform float uGloss;\n"
     "uniform float uGemMaterial;\n"
     "void main() {\n"
     "    vec3 n = normalize(vNormalView);\n"
@@ -165,8 +166,22 @@ const char *kFragmentShader =
     "        vec2 uv = vec2(vObjectPos.x, vObjectPos.z) * 0.5;\n"
     "        vec3 base = texture2D(uTexture, uv).rgb;\n"
     "        float diffuse = max(dot(n, L), 0.0);\n"
-    "        float specular = pow(max(dot(n, H), 0.0), 48.0) * 0.65;\n"
-    "        color = base * (0.38 + 0.62 * diffuse) + specular * vec3(1.0, 0.95, 0.85);\n"
+    "        float gloss = clamp(uGloss, 0.0, 1.0);\n"
+    "        float shininess = mix(24.0, 220.0, gloss);\n"
+    "        float specular = pow(max(dot(n, H), 0.0), shininess) * mix(0.22, 1.65, gloss);\n"
+    "        vec3 R = reflect(-V, n);\n"
+    "        vec2 envUv = vec2(atan(R.z, R.x) / (2.0 * 3.14159265) + 0.5,\n"
+    "                          acos(clamp(R.y, -1.0, 1.0)) / 3.14159265);\n"
+    "        vec3 env = texture2D(uEnvMap, envUv).rgb;\n"
+    "        if (uHasEnv < 0.5) {\n"
+    "            float sky = smoothstep(-0.35, 0.85, R.y);\n"
+    "            env = mix(vec3(0.06, 0.045, 0.03), vec3(1.0, 0.93, 0.80), sky);\n"
+    "        }\n"
+    "        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);\n"
+    "        vec3 reflection = env * mix(vec3(1.0), base * 1.8, 0.6);\n"
+    "        color = base * (0.38 + 0.62 * diffuse)\n"
+    "              + specular * vec3(1.0, 0.95, 0.85)\n"
+    "              + reflection * gloss * (0.10 + 0.42 * fres);\n"
     "    }\n"
     "    gl_FragColor = vec4(color * uBrightness, 1.0);\n"
     "}\n";
@@ -431,6 +446,12 @@ void GlView::setBrightness(float brightness)
     update();
 }
 
+void GlView::setGloss(float gloss)
+{
+    m_gloss = qBound(0.0f, gloss, 1.0f);
+    update();
+}
+
 void GlView::setButtonMaterial(int material)
 {
     m_buttonMaterial = qBound(0, material, 6);
@@ -613,6 +634,7 @@ void GlView::initializeGL()
     m_modelViewLoc = m_program.uniformLocation("uModelView");
     m_textureLoc = m_program.uniformLocation("uTexture");
     m_brightnessLoc = m_program.uniformLocation("uBrightness");
+    m_glossLoc = m_program.uniformLocation("uGloss");
     m_gemLoc = m_program.uniformLocation("uGemMaterial");
     m_gemTexLoc = m_program.uniformLocation("uGemTex");
     m_gemRoughLoc = m_program.uniformLocation("uGemRough");
@@ -798,6 +820,7 @@ void GlView::paintGL()
     m_program.bind();
     m_program.setUniformValue(m_projectionLoc, projection);
     m_program.setUniformValue(m_brightnessLoc, m_brightness);
+    m_program.setUniformValue(m_glossLoc, m_gloss);
     m_program.setUniformValue(m_textureLoc, 0);
     m_program.setUniformValue(m_gemTexLoc, 1);
     m_program.setUniformValue(m_gemRoughLoc, 2);

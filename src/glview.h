@@ -36,6 +36,9 @@ public:
     bool load(const QString &path);
     void setValves(const int pressed[3]);
     void setBrightness(float brightness);
+    // 0 matte .. 1 mirror-like; adds reflections to the GLB trumpet body.
+    void setGloss(float gloss);
+    float gloss() const { return m_gloss; }
     // Material on the top face of the piston finger buttons:
     // 0 gold (original), 1 emerald, 2 green marble, 3 black marble,
     // 4 white marble, 5 ruby, 6 sapphire.
@@ -165,6 +168,7 @@ private:
     int m_modelViewLoc = -1;
     int m_textureLoc = -1;
     int m_brightnessLoc = -1;
+    int m_glossLoc = -1;
     int m_gemLoc = -1;
     int m_gemTexLoc = -1;
     int m_gemRoughLoc = -1;
@@ -180,6 +184,7 @@ private:
     float m_scale = 1.0f;
     float m_radius = 2.5f;
     float m_brightness = 1.0f;
+    float m_gloss = 0.65f;
     int m_buttonMaterial = 1;
     int m_pressed[3] = {0, 0, 0};
     float m_travel[3] = {0.0f, 0.0f, 0.0f};

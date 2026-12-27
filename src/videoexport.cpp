@@ -57,6 +57,7 @@ const char *kFragmentShader =
     "uniform sampler2D uEnvMap;\n"
     "uniform float uHasEnv;\n"
     "uniform float uBrightness;\n"
+    "uniform float uGloss;\n"
     "uniform float uGemMaterial;\n"
     "void main() {\n"
     "    vec3 n = normalize(vNormalView);\n"
@@ -128,8 +129,22 @@ const char *kFragmentShader =
     "        vec2 uv = vec2(vObjectPos.x, vObjectPos.z) * 0.5;\n"
     "        vec3 base = texture2D(uTexture, uv).rgb;\n"
     "        float diffuse = max(dot(n, L), 0.0);\n"
-    "        float specular = pow(max(dot(n, H), 0.0), 48.0) * 0.65;\n"
-    "        color = base * (0.38 + 0.62 * diffuse) + specular * vec3(1.0, 0.95, 0.85);\n"
+    "        float gloss = clamp(uGloss, 0.0, 1.0);\n"
+    "        float shininess = mix(24.0, 220.0, gloss);\n"
+    "        float specular = pow(max(dot(n, H), 0.0), shininess) * mix(0.22, 1.65, gloss);\n"
+    "        vec3 R = reflect(-V, n);\n"
+    "        vec2 envUv = vec2(atan(R.z, R.x) / (2.0 * 3.14159265) + 0.5,\n"
+    "                          acos(clamp(R.y, -1.0, 1.0)) / 3.14159265);\n"
+    "        vec3 env = texture2D(uEnvMap, envUv).rgb;\n"
+    "        if (uHasEnv < 0.5) {\n"
+    "            float sky = smoothstep(-0.35, 0.85, R.y);\n"
+    "            env = mix(vec3(0.06, 0.045, 0.03), vec3(1.0, 0.93, 0.80), sky);\n"
+    "        }\n"
+    "        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);\n"
+    "        vec3 reflection = env * mix(vec3(1.0), base * 1.8, 0.6);\n"
+    "        color = base * (0.38 + 0.62 * diffuse)\n"
+    "              + specular * vec3(1.0, 0.95, 0.85)\n"
+    "              + reflection * gloss * (0.10 + 0.42 * fres);\n"
     "    }\n"
     "    gl_FragColor = vec4(color * uBrightness, 1.0);\n"
     "}\n";
@@ -353,6 +368,7 @@ bool VideoExporter::initGL(const Options &options, QString *error)
     m_modelViewLoc = gl->glGetUniformLocation(m_program, "uModelView");
     m_textureLoc = gl->glGetUniformLocation(m_program, "uTexture");
     m_brightnessLoc = gl->glGetUniformLocation(m_program, "uBrightness");
+    m_glossLoc = gl->glGetUniformLocation(m_program, "uGloss");
     m_gemLoc = gl->glGetUniformLocation(m_program, "uGemMaterial");
     m_gemTexLoc = gl->glGetUniformLocation(m_program, "uGemTex");
     m_gemRoughLoc = gl->glGetUniformLocation(m_program, "uGemRough");
@@ -677,6 +693,7 @@ QImage VideoExporter::renderFrame(const Options &options, const int pressed[3], 
     gl->glUseProgram(m_program);
     gl->glUniformMatrix4fv(m_projectionLoc, 1, GL_FALSE, projection.constData());
     gl->glUniform1f(m_brightnessLoc, options.brightness);
+    gl->glUniform1f(m_glossLoc, options.gloss);
     gl->glUniform1i(m_textureLoc, 0);
     gl->glUniform1i(m_gemTexLoc, 1);
     gl->glUniform1i(m_gemRoughLoc, 2);

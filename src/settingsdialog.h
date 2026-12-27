@@ -44,11 +44,13 @@ public:
                             const SheetSong &sheetSong = SheetSong(),
                             int sheetOverlay = 0,
                             int buttonMaterial = 1,
-                            int sheetNameStyle = 0);
+                            int sheetNameStyle = 0,
+                            float gloss = 0.65f);
 
     std::vector<Fingering> fingerings() const;
     bool useInternational() const;
     float brightness() const;
+    float gloss() const;
 
     // Backdrop state, applied live as the user edits it.
     QString backdropPath() const { return m_backdropPath; }
@@ -97,6 +99,7 @@ private:
     QTableWidget *m_table = nullptr;
     QCheckBox *m_notation = nullptr;
     QSlider *m_brightness = nullptr;
+    QSlider *m_gloss = nullptr;
     QLabel *m_backdropName = nullptr;
     QCheckBox *m_sheetMusic = nullptr;
     QComboBox *m_sheetOverlayBox = nullptr;
